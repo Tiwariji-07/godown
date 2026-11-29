@@ -37,7 +37,15 @@ export async function accountBalances() {
   return accounts.map((account) => ({ ...account, balancePaise: balance.get(account.id) ?? 0 }));
 }
 
-export const closeInput = z.object({ shopId: z.string().min(1), salesDate: dateString, ownerCashPaise: z.number().int().min(0).nullable(), upiPaise: z.number().int().min(0).nullable() });
+export const closeInput = z.object({
+  shopId: z.string().min(1),
+  salesDate: dateString,
+  /** Left out: the saved cash count stays (the UPI import changes UPI only). */
+  ownerCashPaise: z.number().int().min(0).nullable().optional(),
+  upiPaise: z.number().int().min(0).nullable(),
+  /** The bank account of the UPI money. Left out: the first active bank account of the shop. */
+  bankAccountId: z.string().min(1).optional(),
+});
 
 /**
  * Saves the owner's cash count and the UPI total of one shop for one sales day. Each value is one
@@ -51,26 +59,36 @@ export async function saveClose(user: CurrentUser, input: z.infer<typeof closeIn
     await lockClose(tx, input.shopId, input.salesDate);
     const salesDate = toDbDate(input.salesDate);
     const before = await tx.dailyClose.findUnique({ where: { shopId_salesDate: { shopId: input.shopId, salesDate } } });
+    // Read under the lock, so a cash count saved a moment ago is not lost.
+    const values = { ownerCashPaise: input.ownerCashPaise === undefined ? (before?.ownerCashPaise ?? null) : input.ownerCashPaise, upiPaise: input.upiPaise };
     const close = await tx.dailyClose.upsert({
       where: { shopId_salesDate: { shopId: input.shopId, salesDate } },
-      create: { shopId: input.shopId, salesDate, ownerCashPaise: input.ownerCashPaise, upiPaise: input.upiPaise, closedAt: new Date() },
-      update: { ownerCashPaise: input.ownerCashPaise, upiPaise: input.upiPaise, closedAt: new Date() },
+      create: { shopId: input.shopId, salesDate, ...values, closedAt: new Date() },
+      update: { ...values, closedAt: new Date() },
     });
     for (const field of ["ownerCashPaise", "upiPaise"] as const) {
       const oldValue = before?.[field] ?? null;
-      if (oldValue !== input[field]) await tx.auditLog.create({ data: { userId: user.id, entity: "DailyClose", entityId: close.id, field, oldValue: oldValue?.toString() ?? null, newValue: input[field]?.toString() ?? null } });
+      if (oldValue !== values[field]) await tx.auditLog.create({ data: { userId: user.id, entity: "DailyClose", entityId: close.id, field, oldValue: oldValue?.toString() ?? null, newValue: values[field]?.toString() ?? null } });
     }
 
     const cash = await ensureCashAccount(tx);
-    const bank = await tx.account.findFirst({ where: { shopId: input.shopId, kind: "BANK", active: true } });
-    if (input.upiPaise && !bank) throw new AppError("noBankForShop");
+    const bank = input.bankAccountId
+      ? await tx.account.findFirst({ where: { id: input.bankAccountId, shopId: input.shopId, kind: "BANK" } })
+      : await tx.account.findFirst({ where: { shopId: input.shopId, kind: "BANK", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+    if ((input.upiPaise || input.bankAccountId) && !bank) throw new AppError("noBankForShop");
     const wanted: { kind: "CASH_SALE" | "UPI_SALE"; accountId: string | undefined; amount: number }[] = [
-      { kind: "CASH_SALE", accountId: cash.id, amount: input.ownerCashPaise ?? 0 },
-      { kind: "UPI_SALE", accountId: bank?.id, amount: input.upiPaise ?? 0 },
+      { kind: "CASH_SALE", accountId: cash.id, amount: values.ownerCashPaise ?? 0 },
+      { kind: "UPI_SALE", accountId: bank?.id, amount: values.upiPaise ?? 0 },
     ];
     for (const entry of wanted) {
       const existing = await tx.moneyEntry.findFirst({ where: { closeId: close.id, kind: entry.kind } });
       if (existing) {
+        // A named bank account also moves the saved UPI entry to that account.
+        const moveAccount = entry.kind === "UPI_SALE" && input.bankAccountId && entry.accountId && existing.accountId !== entry.accountId;
+        if (moveAccount) {
+          await tx.moneyEntry.update({ where: { id: existing.id }, data: { accountId: entry.accountId } });
+          await tx.auditLog.create({ data: { userId: user.id, entity: "MoneyEntry", entityId: existing.id, field: "accountId", oldValue: existing.accountId, newValue: entry.accountId ?? null } });
+        }
         if (existing.amountPaise !== entry.amount) {
           await tx.moneyEntry.update({ where: { id: existing.id }, data: { amountPaise: entry.amount } });
           await tx.auditLog.create({ data: { userId: user.id, entity: "MoneyEntry", entityId: existing.id, field: "amountPaise", oldValue: String(existing.amountPaise), newValue: String(entry.amount) } });

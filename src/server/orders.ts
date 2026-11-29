@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addDays, fromDbDate, istToday, isDateString, salesDateFor, toDbDate } from "@/lib/dates";
 import { getDb } from "./db";
+import { lockClose, lockOrder } from "./locks";
 import type { CurrentUser } from "./session";
 
 export type EditorUnit = { id: string; name: string; factor: number };
@@ -108,6 +109,9 @@ export async function saveOrder(user: CurrentUser, input: OrderInput, now = new 
     // Packing is for the whole day. A shop that did not send before packing started must call the godown.
     const packing = (await tx.order.count({ where: { forDate, lockedAt: { not: null } } })) > 0;
     if (packing && user.role === "WORKER") throw new OrderError("locked", "Packing has started.");
+    const saved = await tx.order.findUnique({ where: { shopId_forDate: { shopId: input.shopId, forDate } }, select: { id: true } });
+    // The lock of this order, also taken by packing and delivery: an edit cannot pass a delivery.
+    if (saved) await lockOrder(tx, saved.id);
     const delivered = await tx.order.count({ where: { shopId: input.shopId, forDate, deliveredAt: { not: null } } });
     if (delivered > 0) throw new OrderError("delivered", "The order is delivered.");
 
@@ -127,6 +131,7 @@ export async function saveOrder(user: CurrentUser, input: OrderInput, now = new 
     const removed = current.filter((line) => !merged.has(`${line.itemId}:${line.unitId}`));
     if (removed.length) await tx.orderLine.deleteMany({ where: { id: { in: removed.map((line) => line.id) } } });
 
+    await lockClose(tx, input.shopId, salesDateFor(input.forDate));
     const close = await tx.dailyClose.findUnique({ where: { shopId_salesDate: { shopId: input.shopId, salesDate } } });
     const oldCash = close?.workerCashPaise ?? null;
     if (oldCash !== cashPaise) {

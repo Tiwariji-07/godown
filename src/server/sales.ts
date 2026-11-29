@@ -5,6 +5,7 @@ import { AppError } from "@/lib/errors";
 import { getDb } from "./db";
 import { rebalanceBuyer } from "./ledger";
 import { lockBuyer, lockStock } from "./locks";
+import { laterMoves } from "./stock";
 import type { CurrentUser } from "./session";
 
 /** Price for one unit for a buyer: their fixed price, or the average cost plus their margin. Null when the cost is not known. */
@@ -122,9 +123,7 @@ export async function reverseSale(user: CurrentUser, saleId: string) {
     await lockBuyer(tx, sale.buyerId);
     if (sale.reversedAt) throw new AppError("alreadyReversed");
     if (sale.stockMoves.length) {
-      const at = sale.stockMoves[0].at;
-      const later = await tx.stockMove.count({ where: { itemId: { in: sale.stockMoves.map((move) => move.itemId) }, at: { gt: at }, NOT: { saleId } } });
-      if (later > 0) throw new AppError("laterActivity");
+      if (await laterMoves(tx, sale.stockMoves)) throw new AppError("laterActivity");
       await tx.stockMove.createMany({
         data: sale.stockMoves.map((move) => ({ itemId: move.itemId, kind: "SALE" as const, baseQuantity: -move.baseQuantity, costTotalPaise: move.costTotalPaise === null ? null : -move.costTotalPaise, saleId, reversesId: move.id, createdById: user.id })),
       });

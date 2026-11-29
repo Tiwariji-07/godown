@@ -80,14 +80,17 @@ export async function customerBalances(shopId?: string) {
   const customers = await getDb().customer.findMany({
     where: shopId ? { shopId } : undefined,
     orderBy: { name: "asc" },
-    select: { id: true, name: true, phone: true, shopId: true, active: true, shop: { select: { name: true } }, entries: { orderBy: { createdAt: "asc" }, select: { kind: true, amountPaise: true, reversesId: true, salesDate: true } } },
+    select: { id: true, name: true, phone: true, shopId: true, active: true, shop: { select: { name: true } }, entries: { orderBy: { createdAt: "asc" }, select: { id: true, kind: true, amountPaise: true, reversesId: true, salesDate: true } } },
   });
   return customers.map((customer) => {
     const balancePaise = customer.entries.reduce((sum, entry) => sum + signedAmount(entry), 0);
+    // A cancelled entry and its correcting entry cancel out, so neither one counts as a payment or a credit.
+    const reversed = new Set(customer.entries.map((entry) => entry.reversesId).filter(Boolean));
+    const live = customer.entries.filter((entry) => !entry.reversesId && !reversed.has(entry.id));
     // The oldest credit that is not yet paid: walk the entries and use repayments on the oldest credit first.
-    let paid = customer.entries.filter((entry) => signedAmount(entry) < 0).reduce((sum, entry) => sum - signedAmount(entry), 0);
+    let paid = live.filter((entry) => signedAmount(entry) < 0).reduce((sum, entry) => sum - signedAmount(entry), 0);
     let oldestOpen: Date | null = null;
-    for (const entry of customer.entries) {
+    for (const entry of live) {
       const amount = signedAmount(entry);
       if (amount <= 0) continue;
       if (paid >= amount) paid -= amount;

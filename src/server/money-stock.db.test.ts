@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixture } from "@/test/fixtures";
 import { buildReport } from "./reports";
-import { addCustomer, addKhataEntry } from "./khata";
+import { addCustomer, addKhataEntry, customerBalances, reverseKhataEntry } from "./khata";
 import { paidOf } from "./ledger";
 import { paySupplier, reverseEntry, saveClose } from "./money";
 import { saveOrder } from "./orders";
@@ -65,6 +65,20 @@ describe("stock and cost", () => {
     await savePurchase(f.user, { kind: "GODOWN", supplierName: f.supplierName, billDate: "2026-11-02", billNumber: "", note: "", requestId: f.id(), allowDuplicate: false, shopId: null, amountPaise: 0, paidPaise: 0, accountId: null, lines: [{ itemId: f.item.id, unitId: f.box.id, quantity: 1, unitPricePaise: 1000 }] });
     await expect(reversePurchase(f.user, first.id)).rejects.toMatchObject({ code: "laterActivity" });
   });
+
+  it("refuses to cancel a purchase after a delivery, and to undo a delivery after a later purchase", async () => {
+    const f = await fixture();
+    const bill = (price: number, date: string) => savePurchase(f.user, { kind: "GODOWN", supplierName: f.supplierName, billDate: date, billNumber: "", note: "", requestId: f.id(), allowDuplicate: false, shopId: null, amountPaise: 0, paidPaise: 0, accountId: null, lines: [{ itemId: f.item.id, unitId: f.packet.id, quantity: 10, unitPricePaise: price }] });
+    const first = await bill(100, "2026-11-01");
+    await saveOrder(f.user, { shopId: f.shop.id, forDate: "2026-12-11", note: "", cashRupees: null, lines: [{ itemId: f.item.id, unitId: f.packet.id, quantity: 5 }] });
+    const order = await f.db.order.findFirstOrThrow({ where: { shopId: f.shop.id }, include: { lines: true } });
+    await setPacked(order.lines[0].id, 5, 0);
+    await deliverOrder(f.user, order.id);
+    // The delivery move has no purchase link; it must still block the cancel.
+    await expect(reversePurchase(f.user, first.id)).rejects.toMatchObject({ code: "laterActivity" });
+    await bill(300, "2026-11-02");
+    await expect(undoDelivery(f.user, order.id)).rejects.toMatchObject({ code: "laterActivity" });
+  });
 });
 
 describe("packing and delivery", () => {
@@ -121,6 +135,34 @@ describe("shop sales with khata", () => {
     await addKhataEntry(f.user, { requestId: f.id(), customerId: customer.id, kind: "REPAYMENT", amountPaise: 2000, mode: "CASH", note: "" }, at);
     const report = await buildReport("2026-11-20", "2026-11-20");
     expect(report.shops.find((row) => row.shopId === f.shop.id)?.salesPaise).toBe(11000);
+  });
+
+  it("keeps an old credit overdue when a newer credit is cancelled", async () => {
+    const f = await fixture();
+    const customer = await addCustomer(f.user, { shopId: f.shop.id, name: `Customer ${f.tag}`, phone: "" });
+    const add = (amountPaise: number, now: Date) => addKhataEntry(f.user, { requestId: f.id(), customerId: customer.id, kind: "CREDIT", amountPaise, mode: null, note: "" }, now);
+    await add(10000, new Date("2026-11-01T10:00:00Z"));
+    await add(10000, new Date("2026-11-20T10:00:00Z"));
+    const second = await f.db.khataEntry.findFirstOrThrow({ where: { customerId: customer.id }, orderBy: { createdAt: "desc" } });
+    await reverseKhataEntry(f.user, second.id, new Date("2026-11-21T10:00:00Z"));
+    const row = (await customerBalances(f.shop.id)).find((each) => each.id === customer.id)!;
+    expect(row.balancePaise).toBe(10000);
+    expect(row.oldestOpen?.toISOString().slice(0, 10)).toBe("2026-11-01");
+  });
+
+  it("a UPI-only save keeps the cash count and uses the named bank account", async () => {
+    const f = await fixture();
+    const [a, b] = await Promise.all([
+      f.db.account.create({ data: { name: `Bank A ${f.tag}`, kind: "BANK", shopId: f.shop.id } }),
+      f.db.account.create({ data: { name: `Bank B ${f.tag}`, kind: "BANK", shopId: f.shop.id } }),
+    ]);
+    await saveClose(f.user, { shopId: f.shop.id, salesDate: "2026-11-05", ownerCashPaise: 50000, upiPaise: 1000, bankAccountId: a.id });
+    await saveClose(f.user, { shopId: f.shop.id, salesDate: "2026-11-05", upiPaise: 2000, bankAccountId: b.id });
+    const close = await f.db.dailyClose.findUniqueOrThrow({ where: { shopId_salesDate: { shopId: f.shop.id, salesDate: new Date("2026-11-05T00:00:00Z") } } });
+    expect(close.ownerCashPaise).toBe(50000);
+    const upi = await f.db.moneyEntry.findFirstOrThrow({ where: { closeId: close.id, kind: "UPI_SALE" } });
+    expect(upi.accountId).toBe(b.id);
+    expect(upi.amountPaise).toBe(2000);
   });
 
   it("two saves of the same close at the same time make one cash entry", async () => {

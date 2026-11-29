@@ -283,10 +283,12 @@ export async function deliverAction(_state: FormState, form: FormData): Promise<
   return problem ?? { ok: true };
 }
 
-export async function undoDeliverAction(form: FormData) {
+export async function undoDeliverAction(_state: FormState, form: FormData): Promise<FormState> {
   const user = await requireOwner();
-  await undoDelivery(user, text(form, "orderId"));
+  const problem = await attempt(() => undoDelivery(user, text(form, "orderId")));
+  if (problem) return problem;
   revalidatePath("/owner", "layout");
+  return { ok: true };
 }
 
 // ---------- Money ----------
@@ -526,10 +528,10 @@ export async function applyUpiImportAction(_state: FormState, form: FormData): P
   if (!Array.isArray(rows) || rows.length === 0) return fail("csvInvalid");
   const db = getDb();
   const account = await db.account.findUnique({ where: { id: accountId } });
-  if (!account?.shopId) return fail("noBankForShop");
+  if (!account?.shopId || account.kind !== "BANK") return fail("noBankForShop");
   for (const row of rows as { date: string; amountPaise: number }[]) {
-    const existing = await db.dailyClose.findUnique({ where: { shopId_salesDate: { shopId: account.shopId, salesDate: new Date(`${row.date}T00:00:00Z`) } } });
-    const parsed = closeInput.safeParse({ shopId: account.shopId, salesDate: row.date, ownerCashPaise: existing?.ownerCashPaise ?? null, upiPaise: row.amountPaise });
+    // No cash value: saveClose keeps the cash count it reads under its lock.
+    const parsed = closeInput.safeParse({ shopId: account.shopId, salesDate: row.date, upiPaise: row.amountPaise, bankAccountId: account.id });
     if (!parsed.success) return fail("csvInvalid");
     // Setting the day's UPI total (not adding to it) means a second import of the same file changes nothing.
     await saveClose(user, parsed.data);

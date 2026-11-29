@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { deliverAction, setPackedAction, undoDeliverAction } from "@/app/actions";
+import { TwoTapButton } from "@/components/dues-forms";
 import { fill, type Dict } from "@/lib/i18n";
-import { SubmitButton } from "./submit-button";
 
 type Texts = Dict["pick"];
 export type PackLine = { id: string; itemName: string; rack: string; unitName: string; quantity: number; packed: number | null; version: number };
@@ -149,10 +149,9 @@ export function PackOneShop({ date, orderId, shopName, note, delivered, lines, n
         </section>
       ))}
       {delivered && (
-        <form action={undoDeliverAction} className="center">
-          <input type="hidden" name="orderId" value={orderId} />
-          <SubmitButton className="link-button">{t.undoDeliver}</SubmitButton>
-        </form>
+        <div className="center">
+          <TwoTapButton action={undoDeliverAction} id={orderId} name="orderId" label={t.undoDeliver} confirmLabel={`${t.undoDeliver}?`} />
+        </div>
       )}
       {(finished || delivered) && (
         <div className="bottom-action owner">

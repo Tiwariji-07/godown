@@ -4,11 +4,36 @@ An app to run a central godown that supplies four paan shops, one kirana shop an
 
 The app replaces the paper order lists and the account book. Read the full plan in [docs/PLAN.md](docs/PLAN.md).
 
-## What works now (build steps 1 to 3)
+## What works now (build steps 1 to 6)
+
+**Step 6: helpers**
+- **UPI import:** load the CSV statement of a shop's bank account. The app adds the credits of each day and sets the UPI total of that day. A second import of the same file changes nothing.
+- **WhatsApp reminder:** a "Remind" link on each due opens WhatsApp with the name and amount filled in.
+- **Read bill photo (AI):** fills the purchase lines from a photo. You check them before you save. It is off until you set `BILL_READER=on` and `BILL_READER_MODEL` (an AI Gateway model name that can read images). It also needs AI Gateway access on Vercel.
+
+**Step 5: reports**
+- **Reports:** for each shop, sales (cash + UPI + khata credit − repayments) less goods sent, distributor bills and expenses. Also common expenses, other income, outside sales, stock value, expenses by type, top items and a daily chart. Profit is an estimate: goods count as a cost on the day they are delivered to the shop.
+- **Change history:** every changed amount, with who changed it and when.
+
+**Step 4: credit**
+- **Dues:** what we owe each supplier and what each buyer and khata customer owes us, oldest first. Payments go to the oldest open bill first.
+- **Supplier page:** bills, payments, "Pay", and an opening due from before the app.
+- **Kirana distributor bills:** a bill for one shop with an amount only. It does not touch godown stock.
+- **Outside buyers:** relatives and friends. A margin for each buyer, or a fixed price for an item. A sale takes goods out of the godown at cost.
+- **Khata (worker app):** customers of the shop, credit given, and payments in cash or UPI.
+
+**Gaps closed**
+- Packing ticks are saved on the server, so two phones see the same ticks. The packer can give a different quantity than ordered.
+- Undo for a purchase, a stock count, a sale, a delivery and a khata entry. Undo is refused when later stock moves touched the same items.
+- Edit and switch off accounts, suppliers and buyers. Opening balance of an account.
+- Other income (not a shop sale).
+- Low-stock list: set a "buy more below" level on an item.
+- Item cost is the weighted average cost of the stock.
+- Server errors in Hindi and English.
 
 **Step 2: stock**
 - **Items** shows the stock of each item in mixed units ("2 box · 3 strip"), with a search.
-- **Purchase:** a wholesale bill adds stock, updates the item cost, and takes the amount paid from an account. The rest is due to the supplier.
+- **Purchase:** a wholesale bill adds stock, updates the average cost of the item, and takes the amount paid from an account. The rest is due to the supplier. The app warns about a repeated bill number.
 - **Count stock:** enter what is on the racks; the app saves only the differences. The first count is the opening stock.
 - **Mark delivered** on a packed shop takes its goods out of godown stock. "Undo delivery" puts them back.
 
@@ -49,7 +74,8 @@ npm run dev                 # opens http://localhost:3000
 Checks:
 
 ```sh
-npm test
+npm test                    # unit tests
+npm run test:db             # database tests (needs npm run db:up)
 npm run typecheck
 npm run lint
 ```
@@ -60,6 +86,7 @@ npm run lint
 2. Import this GitHub repo in [Vercel](https://vercel.com/new).
 3. In Vercel, add the environment variable `DATABASE_URL` with the Neon connection string.
 4. Deploy. The `vercel-build` script makes the tables before each build.
+   Optional: set `BILL_READER=on` and `BILL_READER_MODEL` to turn on bill-photo reading.
 5. On your computer, put the Neon `DATABASE_URL` in `.env`, set `SEED_SAMPLE="false"`, and run `npm run db:seed` one time to make the owner login.
 
 ## Tech

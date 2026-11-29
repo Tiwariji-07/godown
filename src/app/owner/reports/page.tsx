@@ -120,6 +120,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <span>{r.outsideProfit}</span>
           <strong>{formatMoney(report.outsideProfitPaise)}</strong>
         </div>
+        {report.outsideUnknownCostLines > 0 && <span className="notice warn">{fill(r.outsideUnknownCost, { n: report.outsideUnknownCostLines })}</span>}
         {report.outsideSalesPaise > 0 && (
           <div className="row muted">
             <span>

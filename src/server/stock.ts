@@ -4,7 +4,7 @@ import { isDateString, toDbDate } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
 import { getDb } from "./db";
 import { rebalanceSupplier } from "./ledger";
-import { lockStock, lockSupplier, type Tx } from "./locks";
+import { lockOrder, lockStock, lockSupplier, type Tx } from "./locks";
 import type { CurrentUser } from "./session";
 
 /** Stock of each item in base units: the sum of its moves. */
@@ -20,14 +20,16 @@ export async function lowStockItems() {
   return items.filter((item) => (stock.get(item.id) ?? 0) < (item.reorderBase ?? 0)).map((item) => item.id);
 }
 
-/** True when another stock move of these items came after `after`. A reversal then could make stock wrong. */
-async function laterMoves(tx: Tx, itemIds: string[], after: Date, exclude: { purchaseId?: string; stockCountId?: string; saleId?: string }) {
+/**
+ * True when another stock move touched the items of `moves` after them. A reversal then could make
+ * the stock or the average cost wrong. The check leaves out the moves themselves by ID (a filter on
+ * a link field would also leave out every move whose link is empty).
+ */
+export async function laterMoves(tx: Tx, moves: { id: string; itemId: string; at: Date }[]) {
+  if (moves.length === 0) return false;
+  const after = moves.reduce((latest, move) => (move.at > latest ? move.at : latest), moves[0].at);
   const count = await tx.stockMove.count({
-    where: {
-      itemId: { in: itemIds },
-      at: { gt: after },
-      NOT: [exclude.purchaseId ? { purchaseId: exclude.purchaseId } : {}, exclude.stockCountId ? { stockCountId: exclude.stockCountId } : {}, exclude.saleId ? { saleId: exclude.saleId } : {}].filter((rule) => Object.keys(rule).length),
-    },
+    where: { itemId: { in: [...new Set(moves.map((move) => move.itemId))] }, at: { gt: after }, id: { notIn: moves.map((move) => move.id) } },
   });
   return count > 0;
 }
@@ -160,16 +162,19 @@ export async function reversePurchase(user: CurrentUser, purchaseId: string) {
     if (purchase.reversedAt) throw new AppError("alreadyReversed");
     if (purchase.kind === "GODOWN" && purchase.stockMoves.length) {
       const itemIds = [...new Set(purchase.lines.map((line) => line.itemId))];
-      const at = purchase.stockMoves.reduce((latest, move) => (move.at > latest ? move.at : latest), purchase.stockMoves[0].at);
-      if (await laterMoves(tx, itemIds, at, { purchaseId })) throw new AppError("laterActivity");
+      if (await laterMoves(tx, purchase.stockMoves)) throw new AppError("laterActivity");
       await tx.stockMove.createMany({
         data: purchase.stockMoves
           .filter((move) => !move.reversesId)
           .map((move) => ({ itemId: move.itemId, kind: "PURCHASE" as const, baseQuantity: -move.baseQuantity, costTotalPaise: move.costTotalPaise === null ? null : -move.costTotalPaise, purchaseId, reversesId: move.id, createdById: user.id })),
       });
-      for (const itemId of itemIds) {
-        const before = purchase.lines.find((line) => line.itemId === itemId)?.prevAvgCost ?? null;
-        await tx.item.update({ where: { id: itemId }, data: { avgCost: before, costPaise: before === null ? null : Math.round(before) } });
+      // A bill from before the average cost existed (no request ID) has no saved old cost; the item keeps its cost.
+      const legacy = purchase.requestId === null;
+      if (!legacy) {
+        for (const itemId of itemIds) {
+          const before = purchase.lines.find((line) => line.itemId === itemId)?.prevAvgCost ?? null;
+          await tx.item.update({ where: { id: itemId }, data: { avgCost: before, costPaise: before === null ? null : Math.round(before) } });
+        }
       }
     }
     await tx.purchase.update({ where: { id: purchaseId }, data: { reversedAt: new Date() } });
@@ -180,13 +185,18 @@ export async function reversePurchase(user: CurrentUser, purchaseId: string) {
 
 /** Sets the packed quantity of one order line. `version` must match, so a change from an old screen is refused. */
 export async function setPacked(lineId: string, packedQuantity: number | null, version: number) {
-  const db = getDb();
-  const changed = await db.orderLine.updateMany({
-    where: { id: lineId, packedVersion: version, order: { deliveredAt: null } },
-    data: { packedQuantity, packedVersion: { increment: 1 } },
+  return getDb().$transaction(async (tx) => {
+    const line = await tx.orderLine.findUnique({ where: { id: lineId }, select: { orderId: true } });
+    if (!line) throw new AppError("staleChange");
+    // The same lock as delivery: a tick cannot land between the delivery read and its save.
+    await lockOrder(tx, line.orderId);
+    const changed = await tx.orderLine.updateMany({
+      where: { id: lineId, packedVersion: version, order: { deliveredAt: null } },
+      data: { packedQuantity, packedVersion: { increment: 1 } },
+    });
+    if (changed.count === 0) throw new AppError("staleChange");
+    return version + 1;
   });
-  if (changed.count === 0) throw new AppError("staleChange");
-  return version + 1;
 }
 
 /**
@@ -196,6 +206,7 @@ export async function setPacked(lineId: string, packedQuantity: number | null, v
 export async function deliverOrder(user: CurrentUser, orderId: string) {
   await getDb().$transaction(async (tx) => {
     await lockStock(tx);
+    await lockOrder(tx, orderId);
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { lines: { include: { item: { select: { avgCost: true } } } } } });
     if (!order) throw new AppError("notFound");
     if (order.deliveredAt) return;
@@ -217,9 +228,12 @@ export async function deliverOrder(user: CurrentUser, orderId: string) {
 export async function undoDelivery(user: CurrentUser, orderId: string) {
   await getDb().$transaction(async (tx) => {
     await lockStock(tx);
+    await lockOrder(tx, orderId);
     const order = await tx.order.findUnique({ where: { id: orderId }, select: { deliveredAt: true } });
     if (!order?.deliveredAt) return;
     const moves = await tx.stockMove.findMany({ where: { orderId, kind: "DELIVERY", reversesId: null, reversedBy: null } });
+    // A later bill changes the average cost, so the goods could not come back at the cost they left at.
+    if (await laterMoves(tx, moves)) throw new AppError("laterActivity");
     if (moves.length) {
       await tx.stockMove.createMany({
         data: moves.map((move) => ({ itemId: move.itemId, kind: "DELIVERY" as const, baseQuantity: -move.baseQuantity, costTotalPaise: move.costTotalPaise === null ? null : -move.costTotalPaise, orderId, reversesId: move.id, createdById: user.id })),
@@ -259,7 +273,7 @@ export async function reverseCount(user: CurrentUser, countId: string) {
     const count = await tx.stockCount.findUnique({ where: { id: countId }, include: { moves: { where: { reversesId: null } } } });
     if (!count) throw new AppError("notFound");
     if (count.reversedAt) throw new AppError("alreadyReversed");
-    if (count.moves.length && (await laterMoves(tx, [...new Set(count.moves.map((move) => move.itemId))], count.at, { stockCountId: countId }))) throw new AppError("laterActivity");
+    if (await laterMoves(tx, count.moves)) throw new AppError("laterActivity");
     if (count.moves.length) {
       await tx.stockMove.createMany({
         data: count.moves.map((move) => ({ itemId: move.itemId, kind: "COUNT" as const, baseQuantity: -move.baseQuantity, costTotalPaise: move.costTotalPaise === null ? null : -move.costTotalPaise, stockCountId: countId, reversesId: move.id, createdById: user.id })),

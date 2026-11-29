@@ -35,7 +35,7 @@ export async function buildReport(from: string, to: string) {
   const [shops, closes, khata, deliveries, bills, money, sales, items, orders, orderLines] = await Promise.all([
     db.shop.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, active: true } }),
     db.dailyClose.findMany({ where: { salesDate: range } }),
-    db.khataEntry.findMany({ where: { salesDate: range, kind: { in: ["CREDIT", "REPAYMENT"] } }, select: { shopId: true, kind: true, amountPaise: true, reversesId: true } }),
+    db.khataEntry.findMany({ where: { salesDate: range, kind: { in: ["CREDIT", "REPAYMENT"] } }, select: { shopId: true, kind: true, amountPaise: true, reversesId: true, salesDate: true } }),
     db.stockMove.findMany({ where: { kind: "DELIVERY", order: { forDate: range } }, select: { costTotalPaise: true, order: { select: { shopId: true } } } }),
     db.purchase.findMany({ where: { kind: "SHOP_BILL", reversedAt: null, billDate: range }, select: { shopId: true, totalPaise: true } }),
     db.moneyEntry.findMany({ where: { date: range, kind: { in: ["EXPENSE", "OTHER"] } }, select: { kind: true, shopId: true, amountPaise: true, category: true } }),
@@ -46,7 +46,6 @@ export async function buildReport(from: string, to: string) {
   ]);
 
   const shopRows: ShopReport[] = shops
-    .filter((shop) => shop.active || closes.some((close) => close.shopId === shop.id))
     .map((shop) => {
       const mine = closes.filter((close) => close.shopId === shop.id);
       const cashPaise = mine.reduce((sum, close) => sum + (close.ownerCashPaise ?? close.workerCashPaise ?? 0), 0);
@@ -78,14 +77,21 @@ export async function buildReport(from: string, to: string) {
         ordersSent: myOrders.length,
         // Late: sent after 11:30 PM India time on the evening before delivery, or later.
         ordersLate: myOrders.filter((order) => order.sentAt.getTime() > toDbDate(fromDbDate(order.forDate)).getTime() - 30 * 60_000 - 5.5 * 3_600_000).length,
+        active: shop.active,
       };
-    });
+    })
+    // A shop that is switched off now still shows when it has money or goods in the period.
+    // Other income has no row here: it counts once, in the total.
+    .filter(({ active, ...row }) => active || closes.some((close) => close.shopId === row.shopId) || row.creditGivenPaise || row.repaymentsPaise || row.goodsPaise || row.billsPaise || row.expensesPaise || row.ordersSent)
+    .map(({ active: _active, ...row }) => row);
 
   const commonExpensesPaise = -money.filter((entry) => entry.kind === "EXPENSE" && !entry.shopId).reduce((sum, entry) => sum + entry.amountPaise, 0);
   const otherIncomePaise = money.filter((entry) => entry.kind === "OTHER").reduce((sum, entry) => sum + entry.amountPaise, 0);
   const outsideSalesPaise = sales.reduce((sum, sale) => sum + sale.totalPaise, 0);
   const outsideCostPaise = -sales.reduce((sum, sale) => sum + sale.stockMoves.reduce((total, move) => total + (move.costTotalPaise ?? 0), 0), 0);
   const outsideProfitPaise = outsideSalesPaise - outsideCostPaise;
+  // Sold lines with no known cost: their cost is left out, so the profit is too high.
+  const outsideUnknownCostLines = sales.reduce((sum, sale) => sum + sale.stockMoves.filter((move) => move.costTotalPaise === null).length, 0);
   const totalProfitPaise = shopRows.reduce((sum, row) => sum + row.profitPaise, 0) + outsideProfitPaise + otherIncomePaise - commonExpensesPaise;
 
   const expenseByCategory = new Map<string, number>();
@@ -102,7 +108,11 @@ export async function buildReport(from: string, to: string) {
     day,
     shops: shopRows.map((row) => {
       const close = closes.find((each) => each.shopId === row.shopId && fromDbDate(each.salesDate) === day);
-      return close ? (close.ownerCashPaise ?? close.workerCashPaise ?? 0) + (close.upiPaise ?? 0) : 0;
+      const money = close ? (close.ownerCashPaise ?? close.workerCashPaise ?? 0) + (close.upiPaise ?? 0) : 0;
+      // Credit given adds to the sales; a repayment is already in cash or UPI, so it comes off.
+      const credit = khata.filter((entry) => entry.shopId === row.shopId && fromDbDate(entry.salesDate) === day).reduce((sum, entry) => sum + signedAmount(entry), 0);
+      // A stacked bar cannot go below zero, so a day with more cancelled credit than sales draws as 0. The table keeps the real number.
+      return Math.max(0, money + credit);
     }),
   }));
 
@@ -123,6 +133,7 @@ export async function buildReport(from: string, to: string) {
     outsideSalesPaise,
     outsideCostPaise,
     outsideProfitPaise,
+    outsideUnknownCostLines,
     totalProfitPaise,
     expenseByCategory: [...expenseByCategory.entries()].filter(([, amount]) => amount !== 0).sort((a, b) => b[1] - a[1]),
     stockValuePaise: Math.round(stockValuePaise),

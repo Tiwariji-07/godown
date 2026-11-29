@@ -305,12 +305,14 @@ details > summary { cursor: pointer; font-weight: 700; min-height: 44px; padding
 .import-line { cursor: pointer; }
 .import-line input { height: 24px; width: 24px; }
 details > summary.row { list-style: none; }
-.date-range { align-items: flex-end; flex-wrap: nowrap; }
-.date-range .field { flex: 1; }
+.date-range { align-items: end; display: grid; gap: 8px; grid-template-columns: 1fr 1fr auto; }
+.date-range .field { min-width: 0; }
+.date-range input { min-width: 0; }
 .muted-light { font-size: 14px; opacity: 0.75; }
 .report-shop summary { cursor: pointer; list-style: none; }
 .report-lines { display: grid; gap: 6px; padding: 4px 0 12px; }
-.chart-scroll { overflow-x: auto; }
+.chart-scroll { max-width: 100%; overflow-x: auto; }
+.stack > *, .card, .list-card { min-width: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; }
 .legend i { border-radius: 3px; display: inline-block; height: 12px; margin-right: 6px; vertical-align: -1px; width: 12px; }
 .wa-link.light { color: oklch(85% 0.1 150); }
