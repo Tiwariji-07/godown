@@ -115,7 +115,7 @@ Outside profit = selling price − wholesale cost of the goods delivered
 
 ## Tech
 
-- **App:** Next.js PWA. A manifest file makes it installable. A service worker (Serwist) stores the app files and keeps orders on the phone when there is no network.
+- **App:** Next.js PWA. A manifest file makes it installable. A small service worker (`public/sw.js`, no library) stores the app files and the order screen. The order screen keeps unsent orders on the phone when there is no network.
 - **Database:** Postgres on Neon, with Prisma.
 - **Hosting:** Vercel.
 - **Language:** a Hindi/English switch.

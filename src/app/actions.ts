@@ -1,0 +1,147 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { isDateString } from "@/lib/dates";
+import { isLang } from "@/lib/i18n";
+import { parseUnits } from "@/lib/units";
+import { getDb } from "@/server/db";
+import { LANG_COOKIE } from "@/server/lang";
+import { checkLogin } from "@/server/login";
+import { setOrdersLocked } from "@/server/orders";
+import { hashPin, normalizePhone, pinProblem } from "@/server/pin";
+import { endSession, requireOwner, revokeUserSessions, startSession } from "@/server/session";
+
+export type FormState = { error?: string; ok?: boolean } | undefined;
+
+const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+
+export async function login(_state: FormState, form: FormData): Promise<FormState> {
+  const result = await checkLogin(text(form, "phone"), text(form, "pin"));
+  if ("error" in result) return { error: result.error };
+  await startSession(result.userId);
+  redirect("/");
+}
+
+export async function logout() {
+  await endSession();
+  redirect("/login");
+}
+
+export async function setLanguage(form: FormData) {
+  const lang = text(form, "lang");
+  if (isLang(lang)) (await cookies()).set(LANG_COOKIE, lang, { path: "/", maxAge: 5 * 365 * 86_400, sameSite: "lax" });
+  revalidatePath("/", "layout");
+}
+
+export async function lockOrders(form: FormData) {
+  await requireOwner();
+  const date = text(form, "date");
+  if (!isDateString(date)) return;
+  await setOrdersLocked(date, text(form, "locked") === "true");
+  revalidatePath("/owner");
+}
+
+const MAX_PHOTO_BYTES = 300_000;
+
+export async function saveItem(_state: FormState, form: FormData): Promise<FormState> {
+  await requireOwner();
+  const id = text(form, "id");
+  const name = text(form, "name");
+  if (!name) return { error: "Write a name." };
+  const parsed = parseUnits(text(form, "units"));
+  if ("error" in parsed) return { error: parsed.error };
+  const localNames = [...new Set(text(form, "localNames").split(",").map((value) => value.trim()).filter(Boolean))];
+  const data = { name, localNames, rack: text(form, "rack").toUpperCase(), sortOrder: Number(text(form, "sortOrder")) || 0, active: form.get("active") === "on" };
+
+  const photo = form.get("photo");
+  let photoData: { photo: Uint8Array<ArrayBuffer> | null; photoType: string | null; photoVersion: { increment: number } } | undefined;
+  if (photo instanceof File && photo.size > 0) {
+    if (photo.size > MAX_PHOTO_BYTES || !["image/webp", "image/jpeg", "image/png"].includes(photo.type)) return { error: "The photo is too large or not an image." };
+    photoData = { photo: new Uint8Array(await photo.arrayBuffer()), photoType: photo.type, photoVersion: { increment: 1 } };
+  } else if (form.get("removePhoto") === "on") {
+    photoData = { photo: null, photoType: null, photoVersion: { increment: 1 } };
+  }
+
+  const db = getDb();
+  try {
+    await db.$transaction(async (tx) => {
+      const item = id ? await tx.item.update({ where: { id }, data: { ...data, ...photoData } }) : await tx.item.create({ data: { ...data, ...(photoData ? { photo: photoData.photo, photoType: photoData.photoType } : {}) } });
+      const current = await tx.itemUnit.findMany({ where: { itemId: item.id }, select: { id: true, name: true, _count: { select: { orderLines: true } } } });
+      for (const unit of parsed.units) {
+        await tx.itemUnit.upsert({ where: { itemId_name: { itemId: item.id, name: unit.name } }, create: { itemId: item.id, ...unit }, update: { factor: unit.factor } });
+      }
+      const removed = current.filter((unit) => !parsed.units.some((next) => next.name === unit.name));
+      const used = removed.find((unit) => unit._count.orderLines > 0);
+      if (used) throw new Error(`The unit "${used.name}" is in old orders. Keep it in the list.`);
+      if (removed.length) await tx.itemUnit.deleteMany({ where: { id: { in: removed.map((unit) => unit.id) } } });
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not save." };
+  }
+  revalidatePath("/owner/items");
+  redirect("/owner/items");
+}
+
+export async function saveShop(_state: FormState, form: FormData): Promise<FormState> {
+  await requireOwner();
+  const id = text(form, "id");
+  const name = text(form, "name");
+  const kind = text(form, "kind") === "KIRANA" ? "KIRANA" : "PAAN";
+  if (!name) return { error: "Write a shop name." };
+  const data = { name, kind, sortOrder: Number(text(form, "sortOrder")) || 0, active: id ? form.get("active") === "on" : true } as const;
+  try {
+    if (id) await getDb().shop.update({ where: { id }, data });
+    else await getDb().shop.create({ data });
+  } catch {
+    return { error: "A shop with this name is already there." };
+  }
+  revalidatePath("/owner", "layout");
+  return { ok: true };
+}
+
+export async function savePerson(_state: FormState, form: FormData): Promise<FormState> {
+  await requireOwner();
+  const role = text(form, "role") === "OWNER" ? "OWNER" : "WORKER";
+  const name = text(form, "name");
+  const phone = normalizePhone(text(form, "phone"));
+  const pin = text(form, "pin");
+  const shopId = role === "WORKER" ? text(form, "shopId") : "";
+  if (!name) return { error: "Write a name." };
+  if (!phone) return { error: "Write a 10-digit phone number." };
+  const problem = pinProblem(pin, role);
+  if (problem) return { error: problem };
+  if (role === "WORKER" && !shopId) return { error: "Select a shop for the worker." };
+  try {
+    await getDb().user.create({ data: { name, phone, role, shopId: shopId || null, pinHash: await hashPin(pin) } });
+  } catch {
+    return { error: "This phone number is already there." };
+  }
+  revalidatePath("/owner/shops");
+  return { ok: true };
+}
+
+export async function setPersonPin(_state: FormState, form: FormData): Promise<FormState> {
+  await requireOwner();
+  const id = text(form, "id");
+  const user = await getDb().user.findUnique({ where: { id } });
+  if (!user) return { error: "This person is not there." };
+  const pin = text(form, "pin");
+  const problem = pinProblem(pin, user.role);
+  if (problem) return { error: problem };
+  await getDb().user.update({ where: { id }, data: { pinHash: await hashPin(pin), failedLogins: 0, lockedUntil: null } });
+  await revokeUserSessions(id);
+  return { ok: true };
+}
+
+export async function setPersonActive(form: FormData) {
+  const owner = await requireOwner();
+  const id = text(form, "id");
+  const active = text(form, "active") === "true";
+  // An owner cannot stop their own access, so there is always one owner who can log in.
+  if (id === owner.id && !active) return;
+  await getDb().user.update({ where: { id }, data: { active } });
+  if (!active) await revokeUserSessions(id);
+  revalidatePath("/owner/shops");
+}

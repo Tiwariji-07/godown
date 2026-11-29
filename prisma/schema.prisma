@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  WORKER
+}
+
+enum ShopKind {
+  PAAN
+  KIRANA
+}
+
+model Shop {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  kind      ShopKind     @default(PAAN)
+  sortOrder Int          @default(0)
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  users     User[]
+  orders    Order[]
+  closes    DailyClose[]
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  /// 10 digits, no country code.
+  phone        String     @unique
+  pinHash      String
+  role         Role
+  shopId       String?
+  shop         Shop?      @relation(fields: [shopId], references: [id])
+  active       Boolean    @default(true)
+  failedLogins Int        @default(0)
+  lockedUntil  DateTime?
+  createdAt    DateTime   @default(now())
+  sessions     Session[]
+  sentOrders   Order[]    @relation("sentBy")
+  auditLogs    AuditLog[]
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Item {
+  id           String      @id @default(cuid())
+  name         String
+  /// Other names that workers write for this item.
+  localNames   String[]
+  rack         String      @default("")
+  sortOrder    Int         @default(0)
+  active       Boolean     @default(true)
+  photo        Bytes?
+  photoType    String?
+  photoVersion Int         @default(0)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  units        ItemUnit[]
+  orderLines   OrderLine[]
+}
+
+/// A unit of an item. The base unit has factor 1. Other units hold `factor` base units.
+model ItemUnit {
+  id         String      @id @default(cuid())
+  itemId     String
+  item       Item        @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  name       String
+  factor     Int
+  orderLines OrderLine[]
+
+  @@unique([itemId, name])
+}
+
+/// One order for each shop for each delivery date.
+model Order {
+  id        String      @id @default(cuid())
+  shopId    String
+  shop      Shop        @relation(fields: [shopId], references: [id])
+  forDate   DateTime    @db.Date
+  note      String      @default("")
+  sentById  String
+  sentBy    User        @relation("sentBy", fields: [sentById], references: [id])
+  sentAt    DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  /// Set when packing starts. After this, workers cannot change the order.
+  lockedAt  DateTime?
+  lines     OrderLine[]
+
+  @@unique([shopId, forDate])
+  @@index([forDate])
+}
+
+model OrderLine {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  itemId       String
+  item         Item     @relation(fields: [itemId], references: [id])
+  unitId       String
+  unit         ItemUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  quantity     Int
+  /// quantity × unit factor when the order was saved. A later factor change does not change it.
+  baseQuantity Int
+
+  @@unique([orderId, itemId, unitId])
+}
+
+/// Money counts of one shop for one sales day. Step 1 has only the worker's cash count.
+model DailyClose {
+  id              String    @id @default(cuid())
+  shopId          String
+  shop            Shop      @relation(fields: [shopId], references: [id])
+  salesDate       DateTime  @db.Date
+  workerCashPaise Int?
+  workerCashAt    DateTime?
+
+  @@unique([shopId, salesDate])
+}
+
+/// History of every change to money values.
+model AuditLog {
+  id       String   @id @default(cuid())
+  at       DateTime @default(now())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id])
+  entity   String
+  entityId String
+  field    String
+  oldValue String?
+  newValue String?
+
+  @@index([entity, entityId])
+}

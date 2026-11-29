@@ -1,0 +1,132 @@
+import { z } from "zod";
+import { addDays, fromDbDate, istToday, isDateString, salesDateFor, toDbDate } from "@/lib/dates";
+import { getDb } from "./db";
+import type { CurrentUser } from "./session";
+
+export type EditorUnit = { id: string; name: string; factor: number };
+export type EditorItem = { id: string; name: string; localNames: string[]; photoUrl: string | null; units: EditorUnit[] };
+export type EditorLine = { itemId: string; unitId: string; quantity: number };
+export type OrderView = {
+  shopId: string;
+  shopName: string;
+  forDate: string;
+  items: EditorItem[];
+  lines: EditorLine[];
+  lastLines: EditorLine[];
+  note: string;
+  cashRupees: number | null;
+  sentAt: string | null;
+  updatedAt: string | null;
+  locked: boolean;
+};
+
+const photoUrl = (item: { id: string; photoType: string | null; photoVersion: number }) => (item.photoType ? `/api/items/${item.id}/photo?v=${item.photoVersion}` : null);
+
+/** Everything the order screen needs for one shop and one delivery date. */
+export async function getOrderView(shopId: string, forDate: string): Promise<OrderView | null> {
+  const db = getDb();
+  const shop = await db.shop.findUnique({ where: { id: shopId }, select: { id: true, name: true } });
+  if (!shop) return null;
+  const [items, order, lastOrder, close, usage] = await Promise.all([
+    db.item.findMany({ where: { active: true }, select: { id: true, name: true, localNames: true, photoType: true, photoVersion: true, sortOrder: true, units: { select: { id: true, name: true, factor: true }, orderBy: { factor: "asc" } } } }),
+    db.order.findUnique({ where: { shopId_forDate: { shopId, forDate: toDbDate(forDate) } }, include: { lines: true } }),
+    db.order.findFirst({ where: { shopId, forDate: { lt: toDbDate(forDate) } }, orderBy: { forDate: "desc" }, include: { lines: true } }),
+    db.dailyClose.findUnique({ where: { shopId_salesDate: { shopId, salesDate: toDbDate(salesDateFor(forDate)) } } }),
+    // Items that this shop orders most often come first on the screen.
+    db.orderLine.groupBy({ by: ["itemId"], where: { order: { shopId, forDate: { gte: toDbDate(addDays(forDate, -30)) } } }, _count: { itemId: true } }),
+  ]);
+  const uses = new Map(usage.map((row) => [row.itemId, row._count.itemId]));
+  items.sort((a, b) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  const toLines = (lines: { itemId: string; unitId: string; quantity: number }[]) => lines.map(({ itemId, unitId, quantity }) => ({ itemId, unitId, quantity }));
+  return {
+    shopId: shop.id,
+    shopName: shop.name,
+    forDate,
+    items: items.map((item) => ({ id: item.id, name: item.name, localNames: item.localNames, photoUrl: photoUrl(item), units: item.units })),
+    lines: toLines(order?.lines ?? []),
+    lastLines: toLines(lastOrder?.lines ?? []),
+    note: order?.note ?? "",
+    cashRupees: close?.workerCashPaise == null ? null : close.workerCashPaise / 100,
+    sentAt: order?.sentAt.toISOString() ?? null,
+    updatedAt: order?.updatedAt.toISOString() ?? null,
+    locked: Boolean(order?.lockedAt),
+  };
+}
+
+export const orderInput = z.object({
+  shopId: z.string().min(1),
+  forDate: z.string().refine(isDateString, "Bad date"),
+  note: z.string().max(500).default(""),
+  cashRupees: z.number().int().min(0).max(10_000_000).nullable(),
+  lines: z.array(z.object({ itemId: z.string().min(1), unitId: z.string().min(1), quantity: z.number().int().min(1).max(9999) })).max(500),
+});
+export type OrderInput = z.infer<typeof orderInput>;
+
+export class OrderError extends Error {
+  constructor(public code: "forbidden" | "locked" | "bad_date" | "bad_line" | "empty", message: string) {
+    super(message);
+  }
+}
+
+/**
+ * Saves the whole order of one shop for one date. A second send replaces the first, so a phone that
+ * sends the same queued order two times does no harm.
+ */
+export async function saveOrder(user: CurrentUser, input: OrderInput, now = new Date()) {
+  if (user.role === "WORKER" && input.shopId !== user.shopId) throw new OrderError("forbidden", "A worker can order only for their own shop.");
+  if (user.role === "WORKER") {
+    // A phone can keep an order for some hours without network. Do not accept very old or far-future dates.
+    const today = istToday(now);
+    if (input.forDate < addDays(today, -1) || input.forDate > addDays(today, 2)) throw new OrderError("bad_date", "This delivery date is not open.");
+  }
+  if (input.lines.length === 0 && input.cashRupees == null) throw new OrderError("empty", "The order has no items.");
+
+  const db = getDb();
+  const units = await db.itemUnit.findMany({ where: { id: { in: input.lines.map((line) => line.unitId) } }, select: { id: true, itemId: true, factor: true } });
+  const unitById = new Map(units.map((unit) => [unit.id, unit]));
+  const merged = new Map<string, { itemId: string; unitId: string; quantity: number; baseQuantity: number }>();
+  for (const line of input.lines) {
+    const unit = unitById.get(line.unitId);
+    if (!unit || unit.itemId !== line.itemId) throw new OrderError("bad_line", "An item or unit does not exist any more. Open the order again.");
+    const key = `${line.itemId}:${line.unitId}`;
+    const existing = merged.get(key);
+    const quantity = (existing?.quantity ?? 0) + line.quantity;
+    merged.set(key, { itemId: line.itemId, unitId: line.unitId, quantity, baseQuantity: quantity * unit.factor });
+  }
+
+  const forDate = toDbDate(input.forDate);
+  const salesDate = toDbDate(salesDateFor(input.forDate));
+  const cashPaise = input.cashRupees == null ? null : input.cashRupees * 100;
+
+  return db.$transaction(async (tx) => {
+    // Lock the order row, so packing cannot start between the check and the write.
+    const existing = await tx.$queryRaw<{ id: string; lockedAt: Date | null }[]>`SELECT "id", "lockedAt" FROM "Order" WHERE "shopId" = ${input.shopId} AND "forDate" = ${forDate} FOR UPDATE`;
+    // Packing is for the whole day. A shop that did not send before packing started must call the godown.
+    const packing = existing[0]?.lockedAt || (await tx.order.count({ where: { forDate, lockedAt: { not: null } } })) > 0;
+    if (packing && user.role === "WORKER") throw new OrderError("locked", "Packing has started.");
+
+    const order = await tx.order.upsert({
+      where: { shopId_forDate: { shopId: input.shopId, forDate } },
+      create: { shopId: input.shopId, forDate, note: input.note.trim(), sentById: user.id },
+      update: { note: input.note.trim(), ...(user.role === "WORKER" ? { sentById: user.id, sentAt: now } : {}) },
+    });
+    await tx.orderLine.deleteMany({ where: { orderId: order.id } });
+    if (merged.size) await tx.orderLine.createMany({ data: [...merged.values()].map((line) => ({ ...line, orderId: order.id })) });
+
+    const close = await tx.dailyClose.findUnique({ where: { shopId_salesDate: { shopId: input.shopId, salesDate } } });
+    const oldCash = close?.workerCashPaise ?? null;
+    if (oldCash !== cashPaise) {
+      const saved = await tx.dailyClose.upsert({
+        where: { shopId_salesDate: { shopId: input.shopId, salesDate } },
+        create: { shopId: input.shopId, salesDate, workerCashPaise: cashPaise, workerCashAt: now },
+        update: { workerCashPaise: cashPaise, workerCashAt: now },
+      });
+      await tx.auditLog.create({ data: { userId: user.id, entity: "DailyClose", entityId: saved.id, field: "workerCashPaise", oldValue: oldCash?.toString() ?? null, newValue: cashPaise?.toString() ?? null } });
+    }
+    return { id: order.id, sentAt: order.sentAt.toISOString(), forDate: fromDbDate(order.forDate) };
+  });
+}
+
+export async function setOrdersLocked(forDate: string, locked: boolean) {
+  await getDb().order.updateMany({ where: { forDate: toDbDate(forDate) }, data: { lockedAt: locked ? new Date() : null } });
+}

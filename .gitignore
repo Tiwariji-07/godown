@@ -6,3 +6,9 @@ out/
 .env*.local
 *.log
 .DS_Store
+next-env.d.ts
+*.tsbuildinfo
+tmp/
+.vercel
+.env*
+!.env.example
