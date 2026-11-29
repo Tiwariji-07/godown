@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "./db";
@@ -12,7 +13,8 @@ const cookieOptions = () => ({ httpOnly: true, sameSite: "lax" as const, secure:
 
 export type CurrentUser = { id: string; name: string; phone: string; role: "OWNER" | "WORKER"; shopId: string | null; shopName: string | null };
 
-export async function currentUser(): Promise<CurrentUser | null> {
+/** Cached for one request: the layout and the page share one database lookup. */
+export const currentUser = cache(async function currentUser(): Promise<CurrentUser | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const session = await getDb().session.findUnique({
@@ -23,7 +25,7 @@ export async function currentUser(): Promise<CurrentUser | null> {
   const { user } = session;
   if (user.role === "WORKER" && (!user.shopId || !user.shop?.active)) return null;
   return { id: user.id, name: user.name, phone: user.phone, role: user.role, shopId: user.shopId, shopName: user.shop?.name ?? null };
-}
+});
 
 export async function requireUser() {
   const user = await currentUser();

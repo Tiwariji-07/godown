@@ -22,7 +22,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="stack">
       <div className="row">
-        <Link href="/owner/items" className="btn secondary small">← {t.back}</Link>
+        <Link prefetch={false} href="/owner/items" className="btn secondary small">← {t.back}</Link>
         <h1>{item ? t.items.edit : t.items.add}</h1>
       </div>
       <ItemForm

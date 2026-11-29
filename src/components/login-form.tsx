@@ -3,26 +3,16 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { login } from "@/app/actions";
 import type { Dict } from "@/lib/i18n";
-
-import { PENDING_PIN_LENGTH_KEY, REMEMBER_KEY, type Remembered } from "./remember-login";
-
-function readRemembered(): Remembered | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(REMEMBER_KEY) ?? "null") as Remembered | null;
-    return value && /^\d{10}$/.test(value.phone) && value.pinLength >= 4 && value.pinLength <= 6 ? value : null;
-  } catch {
-    return null;
-  }
-}
+import type { Remembered } from "@/server/remember";
 
 /**
  * The phone remembers the last person who logged in, so a worker types only the PIN.
  * The form sends by itself when the PIN has the known length.
  */
-export function LoginForm({ t }: { t: Dict["login"] }) {
+export function LoginForm({ t, remembered: rememberedOnServer }: { t: Dict["login"]; remembered: Remembered | null }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(login, undefined);
-  const [remembered, setRemembered] = useState<Remembered | null>(() => readRemembered());
+  const [remembered, setRemembered] = useState(rememberedOnServer);
   const [phone, setPhone] = useState(() => remembered?.phone ?? "");
   const [pin, setPin] = useState("");
   const [shownError, setShownError] = useState<number | undefined>();
@@ -67,13 +57,6 @@ export function LoginForm({ t }: { t: Dict["login"] }) {
       ref={formRef}
       action={action}
       className="login-form"
-      onSubmit={() => {
-        try {
-          sessionStorage.setItem(PENDING_PIN_LENGTH_KEY, String(pin.length));
-        } catch {
-          // Without storage the phone does not remember the PIN length. Login still works.
-        }
-      }}
     >
       {state?.error && <p className="notice error" role="alert">{state.error === "locked" ? t.locked : t.wrong}</p>}
       {remembered ? (

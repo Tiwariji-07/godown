@@ -8,6 +8,7 @@ import { isLang } from "@/lib/i18n";
 import { parseUnits } from "@/lib/units";
 import { getDb } from "@/server/db";
 import { LANG_COOKIE } from "@/server/lang";
+import { REMEMBER_COOKIE, type Remembered } from "@/server/remember";
 import { checkLogin } from "@/server/login";
 import { setOrdersLocked } from "@/server/orders";
 import { hashPin, normalizePhone, pinProblem } from "@/server/pin";
@@ -24,7 +25,18 @@ export async function login(_state: LoginState, form: FormData): Promise<LoginSt
   // `at` makes each answer new, so the form clears the PIN again after a second wrong try.
   if ("error" in result) return { error: result.error, at: Date.now() };
   await startSession(result.userId);
+  await rememberLogin(result.userId, text(form, "pin").length);
   redirect("/");
+}
+
+/**
+ * Keeps who logged in on this phone (never the PIN), so the next login shows the name and asks
+ * only for the PIN. It is a cookie, so the login page renders it on the server; logout keeps it.
+ */
+async function rememberLogin(userId: string, pinLength: number) {
+  const user = await getDb().user.findUniqueOrThrow({ where: { id: userId }, select: { phone: true, name: true, shop: { select: { name: true } } } });
+  const value: Remembered = { phone: user.phone, name: user.name, shopName: user.shop?.name ?? null, pinLength };
+  (await cookies()).set(REMEMBER_COOKIE, JSON.stringify(value), { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 365 * 86_400 });
 }
 
 export async function logout() {

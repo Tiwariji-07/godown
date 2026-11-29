@@ -8,7 +8,7 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
   const { lang, t } = await getDict();
   return (
     <>
-      <Header lang={lang} appName={t.appName} who={user.name} logoutLabel={t.logout} languageLabel={t.otherLanguage} user={user} owner />
+      <Header lang={lang} appName={t.appName} who={user.name} logoutLabel={t.logout} languageLabel={t.otherLanguage} owner />
       <OwnerTabs t={t.nav} />
       <main className="owner-main">{children}</main>
     </>

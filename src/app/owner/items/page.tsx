@@ -22,7 +22,7 @@ export default async function ItemsPage() {
         <h1>
           {t.items.title} ({items.length})
         </h1>
-        <Link className="btn" href="/owner/items/new">+ {t.items.add}</Link>
+        <Link prefetch={false} className="btn" href="/owner/items/new">+ {t.items.add}</Link>
       </div>
       {items.length === 0 ? (
         <p className="notice warn">{t.items.empty}</p>
@@ -33,9 +33,9 @@ export default async function ItemsPage() {
               {group} <span className="muted">{list.length}</span>
             </h2>
             {list.map((item) => (
-              <Link key={item.id} href={`/owner/items/${item.id}`} className={`item-row${item.active ? "" : " inactive"}`}>
+              <Link prefetch={false} key={item.id} href={`/owner/items/${item.id}`} className={`item-row${item.active ? "" : " inactive"}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- small photos from our own API. */}
-                {item.photoType ? <img className="thumb" src={`/api/items/${item.id}/photo?v=${item.photoVersion}`} alt="" /> : <span className="thumb empty">{item.name.slice(0, 2).toUpperCase()}</span>}
+                {item.photoType ? <img className="thumb" src={`/api/items/${item.id}/photo?v=${item.photoVersion}`} alt="" loading="lazy" decoding="async" /> : <span className="thumb empty">{item.name.slice(0, 2).toUpperCase()}</span>}
                 <span className="item-main">
                   <strong>{item.name}</strong>
                   {item.localNames.length > 0 && <span className="muted">{item.localNames.join(", ")}</span>}

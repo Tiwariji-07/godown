@@ -28,14 +28,14 @@ export function OwnerTabs({ t }: { t: Dict["nav"] }) {
     <>
       <nav className="tabs" aria-label={t.more}>
         {top.map((tab) => (
-          <Link key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined}>
+          <Link prefetch={false} key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined}>
             {tab.label}
           </Link>
         ))}
       </nav>
       <nav className="tabbar" aria-label={t.more}>
         {bottom.map((tab) => (
-          <Link key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined}>
+          <Link prefetch={false} key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined}>
             <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
             {tab.label}
           </Link>

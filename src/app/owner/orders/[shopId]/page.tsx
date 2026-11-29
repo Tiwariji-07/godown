@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { OrderEditorClient } from "@/components/order-editor-client";
+import { OrderEditor } from "@/components/order-editor";
 import { deliveryDateFor, isDateString } from "@/lib/dates";
 import { getDict } from "@/server/lang";
 import { getOrderView } from "@/server/orders";
@@ -18,11 +18,11 @@ export default async function OwnerOrderPage({ params, searchParams }: { params:
   return (
     <div className="stack">
       <div className="row">
-        <Link href={`/owner?date=${date}`} className="btn secondary small">← {t.back}</Link>
+        <Link prefetch={false} href={`/owner?date=${date}`} className="btn secondary small">← {t.back}</Link>
         <strong>{view.shopName}</strong>
       </div>
       {/* The key resets the editor when the server data changes. */}
-      <OrderEditorClient key={view.updatedAt ?? "new"} view={view} t={t.order} lang={lang} mode="owner" />
+      <OrderEditor key={view.updatedAt ?? "new"} view={view} t={t.order} lang={lang} mode="owner" />
     </div>
   );
 }

@@ -44,8 +44,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           {t.today.title} {formatDay(date, lang)}
         </h1>
         <div className="row date-nav">
-          <Link className="btn secondary small" href={`/owner?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
-          <Link className="btn secondary small" href={`/owner?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
+          <Link prefetch={false} className="btn secondary small" href={`/owner?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
+          <Link prefetch={false} className="btn secondary small" href={`/owner?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
         </div>
       </div>
 
@@ -79,13 +79,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 </div>
                 <div className="row">
                   <span className="pill bad">{t.today.notSent}</span>
-                  <Link href={`/owner/orders/${shop.id}?date=${date}`} className="open-link">{t.today.enterOrder} ›</Link>
+                  <Link prefetch={false} href={`/owner/orders/${shop.id}?date=${date}`} className="open-link">{t.today.enterOrder} ›</Link>
                 </div>
               </div>
             );
           }
           return (
-            <Link key={shop.id} href={`/owner/orders/${shop.id}?date=${date}`} className="card shop-card">
+            <Link prefetch={false} key={shop.id} href={`/owner/orders/${shop.id}?date=${date}`} className="card shop-card">
               <div className="row">
                 <span className="shop-name">{shop.name}</span>
                 <strong className="money">
@@ -108,7 +108,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <div className="bottom-action owner">
           {packing ? (
             <div className="stack" style={{ gap: 8 }}>
-              <Link className="btn block big" href={`/owner/pick?date=${date}`}>{t.today.openPick} →</Link>
+              <Link prefetch={false} className="btn block big" href={`/owner/pick?date=${date}`}>{t.today.openPick} →</Link>
               <form action={lockOrders}>
                 <input type="hidden" name="date" value={date} />
                 <input type="hidden" name="locked" value="false" />

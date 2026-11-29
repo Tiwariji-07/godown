@@ -1,35 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { fill, type Dict } from "@/lib/i18n";
+import { useStoredJson } from "@/lib/local-store";
 import type { PackShop, PickRack } from "@/lib/picklist";
 
 type Texts = Dict["pick"] & Dict["pickMore"];
 type View = "rack" | "shop";
 
+/** Ticks kept on this phone. Each tap writes them at once; there is no effect. */
 function useTicks(storageKey: string) {
-  const [ticks, setTicks] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem(storageKey) ?? "[]") as string[]);
-    } catch {
-      return new Set();
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify([...ticks]));
-    } catch {
-      // Without storage the ticks last until the page closes.
-    }
-  }, [storageKey, ticks]);
-  const toggle = (id: string) =>
-    setTicks((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  return { ticks, toggle, clear: () => setTicks(new Set()) };
+  const [saved, save] = useStoredJson<string[]>(storageKey);
+  const ticks = useMemo(() => new Set(saved ?? []), [saved]);
+  const toggle = (id: string) => {
+    const next = new Set(ticks);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    save([...next]);
+  };
+  return { ticks, toggle, clear: () => save(null) };
 }
 
 function Progress({ done, total, label }: { done: number; total: number; label: string }) {

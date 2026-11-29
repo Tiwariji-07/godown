@@ -11,7 +11,7 @@ export default async function MorePage() {
     <div className="stack">
       <h1>{t.nav.more}</h1>
       <div className="card menu">
-        <Link href="/owner/shops" className="menu-row">
+        <Link prefetch={false} href="/owner/shops" className="menu-row">
           <span>{t.nav.shops}</span>
           <span aria-hidden="true">›</span>
         </Link>

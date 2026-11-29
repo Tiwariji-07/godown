@@ -27,9 +27,8 @@ const photoUrl = (item: { id: string; photoType: string | null; photoVersion: nu
 /** Everything the order screen needs for one shop and one delivery date. */
 export async function getOrderView(shopId: string, forDate: string): Promise<OrderView | null> {
   const db = getDb();
-  const shop = await db.shop.findUnique({ where: { id: shopId }, select: { id: true, name: true } });
-  if (!shop) return null;
-  const [items, order, lastOrder, close, usage] = await Promise.all([
+  const [shop, items, order, lastOrder, close, usage] = await Promise.all([
+    db.shop.findUnique({ where: { id: shopId }, select: { id: true, name: true } }),
     db.item.findMany({ where: { active: true }, select: { id: true, name: true, localNames: true, category: true, photoType: true, photoVersion: true, sortOrder: true, units: { select: { id: true, name: true, factor: true }, orderBy: { factor: "asc" } } } }),
     db.order.findUnique({ where: { shopId_forDate: { shopId, forDate: toDbDate(forDate) } }, include: { lines: true } }),
     db.order.findFirst({ where: { shopId, forDate: { lt: toDbDate(forDate) } }, orderBy: { forDate: "desc" }, include: { lines: true } }),
@@ -37,6 +36,7 @@ export async function getOrderView(shopId: string, forDate: string): Promise<Ord
     // Items that this shop orders most often come first on the screen.
     db.orderLine.groupBy({ by: ["itemId"], where: { order: { shopId, forDate: { gte: toDbDate(addDays(forDate, -30)) } } }, _count: { itemId: true } }),
   ]);
+  if (!shop) return null;
   const uses = new Map(usage.map((row) => [row.itemId, row._count.itemId]));
   items.sort((a, b) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
   const toLines = (lines: { itemId: string; unitId: string; quantity: number }[]) => lines.map(({ itemId, unitId, quantity }) => ({ itemId, unitId, quantity }));
@@ -102,10 +102,11 @@ export async function saveOrder(user: CurrentUser, input: OrderInput, now = new 
   const cashPaise = input.cashRupees == null ? null : input.cashRupees * 100;
 
   return db.$transaction(async (tx) => {
-    // Lock the order row, so packing cannot start between the check and the write.
-    const existing = await tx.$queryRaw<{ id: string; lockedAt: Date | null }[]>`SELECT "id", "lockedAt" FROM "Order" WHERE "shopId" = ${input.shopId} AND "forDate" = ${forDate} FOR UPDATE`;
+    // One lock for each delivery day, also taken by "Start packing". A first order (with no row
+    // to lock yet) and packing cannot pass each other.
+    await lockDay(tx, input.forDate);
     // Packing is for the whole day. A shop that did not send before packing started must call the godown.
-    const packing = existing[0]?.lockedAt || (await tx.order.count({ where: { forDate, lockedAt: { not: null } } })) > 0;
+    const packing = (await tx.order.count({ where: { forDate, lockedAt: { not: null } } })) > 0;
     if (packing && user.role === "WORKER") throw new OrderError("locked", "Packing has started.");
 
     const order = await tx.order.upsert({
@@ -130,6 +131,14 @@ export async function saveOrder(user: CurrentUser, input: OrderInput, now = new 
   });
 }
 
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["$transaction"]>[0]>[0];
+
+/** A transaction lock for one delivery day. It ends with the transaction. */
+const lockDay = (tx: Tx, forDate: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order-day:${forDate}`}))`;
+
 export async function setOrdersLocked(forDate: string, locked: boolean) {
-  await getDb().order.updateMany({ where: { forDate: toDbDate(forDate) }, data: { lockedAt: locked ? new Date() : null } });
+  await getDb().$transaction(async (tx) => {
+    await lockDay(tx, forDate);
+    await tx.order.updateMany({ where: { forDate: toDbDate(forDate) }, data: { lockedAt: locked ? new Date() : null } });
+  });
 }

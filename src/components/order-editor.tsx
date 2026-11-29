@@ -1,46 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { deliveryDateFor, formatDay, formatTime, formatWeekday } from "@/lib/dates";
 import { fill, type Dict, type Lang } from "@/lib/i18n";
+import { readJson, useStoredJson, writeJson } from "@/lib/local-store";
 import { formatRupees } from "@/lib/money";
+import { enqueue, flush, queueKey, type SendOutcome } from "@/lib/order-queue";
 import { matchScore } from "@/lib/search";
 import { formatParts } from "@/lib/units";
 import type { EditorItem, EditorLine, OrderInput, OrderView } from "@/server/orders";
+import { ItemTile } from "./item-tile";
 
 type Quantities = Record<string, number>;
 type Draft = { quantities: Quantities; cash: string; note: string };
-type Status = { kind: "idle" } | { kind: "sending" } | { kind: "sent"; at: string } | { kind: "queued" } | { kind: "locked" } | { kind: "error"; message: string };
+type Status = { kind: "idle" } | { kind: "sending" } | { kind: "sent"; at: string } | { kind: "locked" } | { kind: "error"; message: string };
 type Screen = "items" | "review" | "done";
+type Confirmed = { forDate: string; draft: Draft; at: string | null };
 
 const key = (itemId: string, unitId: string) => `${itemId}:${unitId}`;
 const draftKey = (shopId: string, date: string) => `godown:draft:${shopId}:${date}`;
-const queueKey = (shopId: string, date: string) => `godown:queue:${shopId}:${date}`;
 const ORDERED = "\u0000ordered";
 const ALL = "\u0000all";
 const REVIEW_PREVIEW = 3;
-
-function readJson<T>(name: string): T | null {
-  try {
-    const value = localStorage.getItem(name);
-    return value ? (JSON.parse(value) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeJson(name: string, value: unknown) {
-  try {
-    if (value === null) localStorage.removeItem(name);
-    else localStorage.setItem(name, JSON.stringify(value));
-  } catch {
-    // Storage can be full or blocked. The order still works while the screen is open.
-  }
-}
+const noSubscribe = () => () => {};
 
 const toQuantities = (lines: EditorLine[]) => Object.fromEntries(lines.map((line) => [key(line.itemId, line.unitId), line.quantity]));
 const cleanCash = (value: string) => value.trim().replace(/[,\s₹]/g, "");
+const inputToDraft = (input: OrderInput): Draft => ({ quantities: toQuantities(input.lines), cash: input.cashRupees == null ? "" : String(input.cashRupees), note: input.note });
 
 function toInput(shopId: string, forDate: string, draft: Draft): OrderInput {
   const lines = Object.entries(draft.quantities)
@@ -59,41 +46,40 @@ const snapshot = (draft: Draft) => JSON.stringify([Object.entries(draft.quantiti
  * The page can come from the phone's saved copy when there is no network. If that copy is for an
  * earlier day, start a new order for today's delivery date and offer the saved order as "last order".
  */
-function freshView(view: OrderView, mode: "worker" | "owner"): OrderView {
-  const today = deliveryDateFor();
+function freshView(view: OrderView, mode: "worker" | "owner", today: string): OrderView {
   if (mode !== "worker" || view.forDate >= today) return view;
   const hasLines = view.lines.length > 0;
   return { ...view, forDate: today, lines: [], lastLines: hasLines ? view.lines : view.lastLines, lastForDate: hasLines ? view.forDate : view.lastForDate, note: "", cashRupees: null, sentAt: null, updatedAt: null, locked: false };
 }
 
-/** A soft background colour for each category, the same on every phone. */
-function categoryTint(category: string) {
-  let hash = 0;
-  for (const letter of category) hash = (hash * 31 + letter.charCodeAt(0)) % 360;
-  return category ? `oklch(90% 0.06 ${hash})` : undefined;
-}
-
-const vibrate = () => {
-  try {
-    navigator.vibrate?.(8);
-  } catch {
-    // Not all phones allow it.
-  }
-};
-
+/**
+ * The order screen. It renders on the server with the server's data; the phone's saved draft and
+ * queue come in through useSyncExternalStore after the first render. Writes to the phone happen in
+ * the event handlers. The only effect sends queued orders when the page opens and when the network returns.
+ */
 export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderView; t: Dict["order"]; lang: Lang; mode: "worker" | "owner" }) {
   const router = useRouter();
-  const view = useMemo(() => freshView(serverView, mode), [serverView, mode]);
-  const serverDraft: Draft = useMemo(() => ({ quantities: toQuantities(view.lines), cash: view.cashRupees == null ? "" : String(view.cashRupees), note: view.note }), [view]);
+  // The phone's delivery date. On the server and in the first render it is the server's date.
+  const today = useSyncExternalStore(noSubscribe, () => deliveryDateFor(), () => serverView.forDate);
+  const view = useMemo(() => freshView(serverView, mode, today), [serverView, mode, today]);
+  const storageKey = draftKey(view.shopId, view.forDate);
+  const myQueueKey = queueKey(view.shopId, view.forDate);
 
-  const [draft, setDraft] = useState<Draft>(() => readJson<Draft>(draftKey(view.shopId, view.forDate)) ?? serverDraft);
-  const [sent, setSent] = useState(() => (view.sentAt ? snapshot(serverDraft) : ""));
-  const [status, setStatus] = useState<Status>(() => (readJson(queueKey(view.shopId, view.forDate)) ? { kind: "queued" } : view.locked && mode === "worker" ? { kind: "locked" } : view.sentAt ? { kind: "sent", at: view.sentAt } : { kind: "idle" }));
-  const [screen, setScreen] = useState<Screen>(() => {
-    if (mode !== "worker") return "items";
-    const unchanged = !readJson(draftKey(view.shopId, view.forDate));
-    return view.locked || readJson(queueKey(view.shopId, view.forDate)) || (view.sentAt && unchanged) ? "done" : "items";
-  });
+  const [override, setOverride] = useState<Confirmed | null>(null);
+  const confirmed = useMemo<Confirmed>(
+    () => (override?.forDate === view.forDate ? override : { forDate: view.forDate, draft: { quantities: toQuantities(view.lines), cash: view.cashRupees == null ? "" : String(view.cashRupees), note: view.note }, at: view.sentAt }),
+    [override, view],
+  );
+  const confirmedSnapshot = confirmed.at ? snapshot(confirmed.draft) : "";
+
+  const [stored] = useStoredJson<Draft>(storageKey);
+  const [queued] = useStoredJson<unknown>(myQueueKey);
+  const draft = stored ?? confirmed.draft;
+  const dirty = snapshot(draft) !== confirmedSnapshot;
+
+  const [status, setStatus] = useState<Status>(() => (view.locked && mode === "worker" ? { kind: "locked" } : view.sentAt ? { kind: "sent", at: view.sentAt } : { kind: "idle" }));
+  const [chosenScreen, setChosenScreen] = useState<Screen | null>(null);
+  const [notSavedOnPhone, setNotSavedOnPhone] = useState(false);
   const [units, setUnits] = useState<Record<string, string>>(() => {
     const lastUnit = new Map(view.lastLines.map((line) => [line.itemId, line.unitId]));
     return Object.fromEntries(view.items.map((item) => [item.id, view.lines.find((line) => line.itemId === item.id)?.unitId ?? lastUnit.get(item.id) ?? item.units[item.units.length - 1]?.id]));
@@ -104,82 +90,106 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
   const [problem, setProblem] = useState("");
 
   const locked = status.kind === "locked";
-  const dirty = snapshot(draft) !== sent;
+  const isQueued = queued !== null && status.kind !== "sending";
+  // With no choice made, a worker who has nothing new to send sees the result screen.
+  const autoScreen: Screen = mode === "worker" && (locked || isQueued || (confirmed.at && !dirty)) ? "done" : "items";
+  const screen = chosenScreen ?? autoScreen;
 
-  useEffect(() => {
-    writeJson(draftKey(view.shopId, view.forDate), dirty ? draft : null);
-  }, [draft, dirty, view.shopId, view.forDate]);
-
-  const send = useCallback(
-    async (input: OrderInput) => {
-      setStatus({ kind: "sending" });
-      let response: Response;
-      try {
-        response = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
-      } catch {
-        writeJson(queueKey(input.shopId, input.forDate), input);
-        setStatus({ kind: "queued" });
-        if (mode === "worker") setScreen("done");
-        return;
-      }
-      if (response.status === 401) {
-        router.push("/login");
-        return;
-      }
-      writeJson(queueKey(input.shopId, input.forDate), null);
-      if (response.status === 409) {
-        setStatus({ kind: "locked" });
-        setScreen("done");
-        return;
-      }
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { message?: string } | null;
-        setStatus({ kind: "error", message: body?.message ?? t.failed });
-        return;
-      }
-      const body = (await response.json()) as { sentAt: string };
-      const quantities = Object.fromEntries(input.lines.map((line) => [key(line.itemId, line.unitId), line.quantity]));
-      setSent(snapshot({ quantities, cash: input.cashRupees == null ? "" : String(input.cashRupees), note: input.note }));
-      setStatus({ kind: "sent", at: body.sentAt });
-      if (mode === "worker") setScreen("done");
-      else {
-        setScreen("items");
-        router.refresh();
-      }
+  /** Changes the draft and keeps it on the phone. A draft equal to the confirmed order is removed. */
+  const updateDraft = useCallback(
+    (change: (current: Draft) => Draft) => {
+      const next = change(readJson<Draft>(storageKey) ?? confirmed.draft);
+      const saved = writeJson(storageKey, snapshot(next) === confirmedSnapshot ? null : next);
+      setNotSavedOnPhone(!saved);
     },
-    [mode, router, t.failed],
+    [storageKey, confirmed, confirmedSnapshot],
   );
 
-  // Send an order that waited on the phone, now and each time the network returns.
-  useEffect(() => {
-    const retry = () => {
-      const queued = readJson<OrderInput>(queueKey(view.shopId, view.forDate));
-      if (queued && navigator.onLine) void send(queued);
-    };
-    const timer = setTimeout(retry, 0);
-    window.addEventListener("online", retry);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("online", retry);
-    };
-  }, [send, view.shopId, view.forDate]);
+  const onQuantity = useCallback(
+    (itemId: string, unitId: string, quantity: number) => {
+      setProblem("");
+      updateDraft((current) => ({ ...current, quantities: { ...current.quantities, [key(itemId, unitId)]: Math.max(0, Math.min(9999, quantity)) } }));
+    },
+    [updateDraft],
+  );
+  const onUnit = useCallback((itemId: string, unitId: string) => setUnits((current) => ({ ...current, [itemId]: unitId })), []);
 
-  const setQuantity = (itemId: string, unitId: string, quantity: number) => {
-    setProblem("");
-    setDraft((current) => ({ ...current, quantities: { ...current.quantities, [key(itemId, unitId)]: Math.max(0, Math.min(9999, quantity)) } }));
+  const applyOutcomes = (outcomes: SendOutcome[]) => {
+    const mine = outcomes.find((outcome) => outcome.key === myQueueKey);
+    if (!mine) return;
+    switch (mine.outcome) {
+      case "sent": {
+        const sentDraft = inputToDraft(mine.input);
+        setOverride({ forDate: mine.input.forDate, draft: sentDraft, at: mine.sentAt });
+        // Remove the saved draft only if the worker did not change it while the order was on the way.
+        const current = readJson<Draft>(storageKey);
+        if (current && snapshot(current) === snapshot(sentDraft)) writeJson(storageKey, null);
+        setStatus({ kind: "sent", at: mine.sentAt });
+        if (mode === "worker") setChosenScreen("done");
+        else {
+          setChosenScreen("items");
+          router.refresh();
+        }
+        return;
+      }
+      case "locked":
+        setStatus({ kind: "locked" });
+        setChosenScreen("done");
+        return;
+      case "rejected":
+        setStatus({ kind: "error", message: mine.message || t.failed });
+        return;
+      case "login":
+        router.push("/login");
+        return;
+      case "offline":
+      case "retry":
+        setStatus({ kind: "idle" });
+        if (mode === "worker") setChosenScreen("done");
+    }
+  };
+
+  // Send queued orders when the page opens, when the network returns, and when the app comes back to the front.
+  const onOutcomes = useEffectEvent(applyOutcomes);
+  useEffect(() => {
+    let alive = true;
+    const run = () => {
+      if (!navigator.onLine) return;
+      void flush(view.shopId).then((outcomes) => {
+        if (alive) onOutcomes(outcomes);
+      });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") run();
+    };
+    run();
+    window.addEventListener("online", run);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      window.removeEventListener("online", run);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [view.shopId]);
+
+  const send = async (input: OrderInput) => {
+    setStatus({ kind: "sending" });
+    // The order is kept on the phone first, so a lost network or a closed app loses nothing.
+    setNotSavedOnPhone(!enqueue(input));
+    applyOutcomes(await flush(input.shopId));
   };
 
   const copyLast = () => {
     const known = new Set(view.items.flatMap((item) => item.units.map((unit) => key(item.id, unit.id))));
     const lines = view.lastLines.filter((line) => known.has(key(line.itemId, line.unitId)));
-    setDraft((current) => ({ ...current, quantities: toQuantities(lines) }));
+    updateDraft((current) => ({ ...current, quantities: toQuantities(lines) }));
     setUnits((current) => ({ ...current, ...Object.fromEntries(lines.map((line) => [line.itemId, line.unitId])) }));
     setFilter(ORDERED);
-    vibrate();
   };
 
+  const quantitiesOf = (item: EditorItem) => item.units.map((unit) => draft.quantities[key(item.id, unit.id)] ?? 0);
+  const ordered = view.items.filter((item) => quantitiesOf(item).some((quantity) => quantity > 0));
   const partsOf = (item: EditorItem) => item.units.map((unit) => ({ unitName: unit.name, factor: unit.factor, quantity: draft.quantities[key(item.id, unit.id)] ?? 0 }));
-  const ordered = view.items.filter((item) => partsOf(item).some((part) => part.quantity > 0));
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of view.items) if (item.category) counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
@@ -200,7 +210,7 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
   const openReview = () => {
     if (ordered.length === 0) return setProblem(t.nothingOrdered);
     setShowAll(false);
-    setScreen("review");
+    setChosenScreen("review");
     window.scrollTo(0, 0);
   };
 
@@ -213,21 +223,22 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
 
   if (view.items.length === 0) return <p className="notice warn">{t.noItems}</p>;
 
+  const storageNotice = notSavedOnPhone && <p className="notice warn">{t.notSavedOnPhone}</p>;
   const cashText = (() => {
     const cash = cleanCash(draft.cash);
     return /^\d+$/.test(cash) ? formatRupees(Number(cash) * 100) : "—";
   })();
 
   if (screen === "done") {
-    const tone = status.kind === "locked" ? "muted" : status.kind === "queued" ? "warn" : "good";
-    const title = status.kind === "locked" ? t.lockedTitle : status.kind === "queued" ? t.queuedTitle : t.sentTitle;
-    const body =
-      status.kind === "locked" ? t.locked : status.kind === "queued" ? t.queuedBody : status.kind === "sent" ? `${formatTime(new Date(status.at), lang)} · ${t.godownHas}` : t.godownHas;
+    const tone = locked ? "muted" : isQueued ? "warn" : "good";
+    const title = locked ? t.lockedTitle : isQueued ? t.queuedTitle : t.sentTitle;
+    const body = locked ? t.locked : isQueued ? t.queuedBody : confirmed.at ? `${formatTime(new Date(confirmed.at), lang)} · ${t.godownHas}` : t.godownHas;
     return (
       <div className="done-screen">
-        <div className={`done-mark ${tone}`} aria-hidden="true">{status.kind === "locked" ? "■" : status.kind === "queued" ? "…" : "✓"}</div>
+        <div className={`done-mark ${tone}`} aria-hidden="true">{locked ? "■" : isQueued ? "…" : "✓"}</div>
         <h1>{title}</h1>
         <p className="muted">{body}</p>
+        {storageNotice}
         <div className="card summary-card">
           <div className="line">
             <span>{t.itemsTitle}</span>
@@ -245,7 +256,7 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
         {!locked && (
           <>
             <p className="muted">{t.changeUntil}</p>
-            <button className="btn secondary block" onClick={() => setScreen("items")}>{t.changeOrder}</button>
+            <button className="btn secondary block" onClick={() => setChosenScreen("items")}>{t.changeOrder}</button>
           </>
         )}
       </div>
@@ -257,7 +268,7 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
     return (
       <div className="stack review-screen">
         <div className="row">
-          <button className="link-button" onClick={() => setScreen("items")}>← {t.itemsTitle}</button>
+          <button className="link-button" onClick={() => setChosenScreen("items")}>← {t.itemsTitle}</button>
           <span className="muted">{t.step2}</span>
         </div>
         <h1>{t.review}</h1>
@@ -284,13 +295,14 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
           <small>{t.cashHint}</small>
           <div className="cash-input">
             <span aria-hidden="true">₹</span>
-            <input inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={draft.cash} onChange={(event) => setDraft({ ...draft, cash: event.target.value })} />
+            <input inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={draft.cash} onChange={(event) => updateDraft((current) => ({ ...current, cash: event.target.value }))} />
           </div>
         </label>
         <label className="field">
           <span>{t.note}</span>
-          <textarea value={draft.note} maxLength={500} rows={2} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
+          <textarea value={draft.note} maxLength={500} rows={2} onChange={(event) => updateDraft((current) => ({ ...current, note: event.target.value }))} />
         </label>
+        {storageNotice}
         {problem && <p className="notice error" role="alert">{problem}</p>}
         {status.kind === "error" && <p className="notice error" role="alert">{status.message}</p>}
         <div className="bottom-action">
@@ -303,10 +315,10 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
   }
 
   const barState = (() => {
-    if (status.kind === "queued") return <span className="bar-state warn">{t.queuedTitle}</span>;
-    if (status.kind === "locked") return <span className="bar-state">{t.lockedTitle}</span>;
+    if (isQueued) return <span className="bar-state warn">{t.queuedTitle}</span>;
+    if (locked) return <span className="bar-state">{t.lockedTitle}</span>;
     if (dirty) return <span className="bar-state warn">{t.notSent}</span>;
-    if (status.kind === "sent") return <span className="bar-state good">{t.sentShort} {formatTime(new Date(status.at), lang)}</span>;
+    if (confirmed.at) return <span className="bar-state good">{t.sentShort} {formatTime(new Date(confirmed.at), lang)}</span>;
     return null;
   })();
 
@@ -319,6 +331,7 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
         {mode === "worker" && <span className="pill warn">{t.packingAt}</span>}
       </div>
       {status.kind === "error" && <p className="notice error" role="alert">{status.message}</p>}
+      {storageNotice}
       {ordered.length === 0 && view.lastLines.length > 0 && !locked && (
         <div className="copy-card">
           <div>
@@ -348,62 +361,18 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
       </div>
       {shown.length === 0 && <p className="muted" style={{ textAlign: "center", padding: 24 }}>{t.noMatch}</p>}
       <div className="grid">
-        {shown.map((item) => {
-          const unitId = units[item.id] ?? item.units[0]?.id;
-          const unit = item.units.find((each) => each.id === unitId);
-          const quantity = draft.quantities[key(item.id, unitId)] ?? 0;
-          const summary = formatParts(partsOf(item));
-          return (
-            <div key={item.id} className={`tile${summary ? " on" : ""}`}>
-              <button
-                className="photo"
-                disabled={locked}
-                aria-label={`${t.add} 1 ${unit?.name ?? ""} ${item.name}`}
-                onClick={() => {
-                  setQuantity(item.id, unitId, quantity + 1);
-                  vibrate();
-                }}
-              >
-                {item.photoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- small photos from our own API, already resized.
-                  <img src={item.photoUrl} alt="" loading="lazy" />
-                ) : (
-                  <span className="initials" style={{ background: categoryTint(item.category) }}>
-                    {item.name.slice(0, 2).toUpperCase()}
-                  </span>
-                )}
-              </button>
-              {summary && <span className="badge" aria-hidden="true">{quantity > 0 ? quantity : "✓"}</span>}
-              <div className="name">
-                {item.name}
-                <span className="alias">{item.localNames.join(", ") || " "}</span>
-              </div>
-              {item.units.length > 1 && (
-                <div className="units" role="group">
-                  {item.units.map((each) => (
-                    <button key={each.id} aria-pressed={each.id === unitId} onClick={() => setUnits({ ...units, [item.id]: each.id })}>
-                      {each.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="stepper">
-                <button className="minus" aria-label={`− ${item.name}`} disabled={locked || quantity === 0} onClick={() => setQuantity(item.id, unitId, quantity - 1)}>−</button>
-                <input
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  aria-label={`${item.name} ${unit?.name ?? ""}`}
-                  value={quantity || ""}
-                  placeholder="0"
-                  disabled={locked}
-                  onChange={(event) => setQuantity(item.id, unitId, Number(event.target.value.replace(/\D/g, "")) || 0)}
-                />
-                <button aria-label={`+ ${item.name}`} disabled={locked} onClick={() => { setQuantity(item.id, unitId, quantity + 1); vibrate(); }}>+</button>
-              </div>
-              <div className="summary">{summary || (item.units.length === 1 ? item.units[0].name : " ")}</div>
-            </div>
-          );
-        })}
+        {shown.map((item) => (
+          <ItemTile
+            key={item.id}
+            item={item}
+            quantities={quantitiesOf(item).join(",")}
+            unitId={units[item.id] ?? item.units[0]?.id}
+            locked={locked}
+            t={t}
+            onQuantity={onQuantity}
+            onUnit={onUnit}
+          />
+        ))}
       </div>
       <div className="sendbar">
         <div className="sendbar-inner">

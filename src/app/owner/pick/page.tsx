@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PickChecklistClient } from "@/components/pick-checklist-client";
+import { PickChecklist } from "@/components/pick-checklist";
 import { addDays, deliveryDateFor, formatDay, isDateString, toDbDate } from "@/lib/dates";
 import { buildPickList } from "@/lib/picklist";
 import { shopCode } from "@/lib/shops";
@@ -38,11 +38,11 @@ export default async function PickPage({ searchParams }: { searchParams: Promise
           {t.pick.title} {formatDay(date, lang)}
         </h1>
         <div className="row date-nav no-print">
-          <Link className="btn secondary small" href={`/owner/pick?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
-          <Link className="btn secondary small" href={`/owner/pick?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
+          <Link prefetch={false} className="btn secondary small" href={`/owner/pick?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
+          <Link prefetch={false} className="btn secondary small" href={`/owner/pick?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
         </div>
       </div>
-      {list.racks.length === 0 ? <p className="notice warn">{t.pick.empty}</p> : <PickChecklistClient date={date} list={list} t={{ ...t.pick, ...t.pickMore }} />}
+      {list.racks.length === 0 ? <p className="notice warn">{t.pick.empty}</p> : <PickChecklist key={date} date={date} list={list} t={{ ...t.pick, ...t.pickMore }} />}
     </div>
   );
 }

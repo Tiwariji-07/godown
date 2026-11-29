@@ -65,6 +65,7 @@ const en = {
     sentShort: "Sent",
     add: "Add",
     noMatch: "No item found.",
+    notSavedOnPhone: "This phone did not keep the order. Keep the app open until it is sent.",
   },
   nav: { today: "Today", pick: "Pick list", items: "Items", shops: "Shops and workers", more: "More", pickShort: "Pick" },
   today: {
@@ -219,6 +220,7 @@ const hi: Dict = {
     sentShort: "भेजा",
     add: "जोड़ें",
     noMatch: "कोई सामान नहीं मिला।",
+    notSavedOnPhone: "यह फ़ोन ऑर्डर सेव नहीं कर पाया। भेजने तक ऐप खुला रखें।",
   },
   nav: { today: "आज", pick: "पिक लिस्ट", items: "सामान", shops: "दुकानें और लोग", more: "और", pickShort: "पिक" },
   today: {

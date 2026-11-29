@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Header } from "@/components/header";
-import { OrderEditorClient } from "@/components/order-editor-client";
+import { OrderEditor } from "@/components/order-editor";
 import { deliveryDateFor } from "@/lib/dates";
 import { getDict } from "@/server/lang";
 import { getOrderView } from "@/server/orders";
@@ -14,9 +14,9 @@ export default async function ShopPage() {
   if (!view) redirect("/login");
   return (
     <>
-      <Header lang={lang} appName={t.appName} who={`${user.name} · ${user.shopName}`} logoutLabel={t.logout} languageLabel={t.otherLanguage} user={user} />
+      <Header lang={lang} appName={t.appName} who={`${user.name} · ${user.shopName}`} logoutLabel={t.logout} languageLabel={t.otherLanguage} />
       <main>
-        <OrderEditorClient view={view} t={t.order} lang={lang} mode="worker" />
+        <OrderEditor view={view} t={t.order} lang={lang} mode="worker" />
       </main>
     </>
   );
