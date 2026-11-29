@@ -29,3 +29,19 @@ export type QuantityPart = { unitName: string; factor: number; quantity: number 
 export function formatParts(parts: QuantityPart[]) {
   return [...parts].filter((part) => part.quantity > 0).sort((a, b) => b.factor - a.factor).map((part) => `${part.quantity} ${part.unitName}`).join(" · ");
 }
+
+/**
+ * Writes a stock in base units with the largest units first: 263 packets with box=240 and
+ * strip=12 is "1 box · 1 strip · 11 packet". A negative stock gets a minus sign.
+ */
+export function formatBase(base: number, units: { name: string; factor: number }[]) {
+  if (base === 0) return `0 ${[...units].sort((a, b) => a.factor - b.factor)[0]?.name ?? ""}`.trim();
+  let rest = Math.abs(base);
+  const parts: QuantityPart[] = [];
+  for (const unit of [...units].sort((a, b) => b.factor - a.factor)) {
+    const quantity = Math.floor(rest / unit.factor);
+    if (quantity > 0) parts.push({ unitName: unit.name, factor: unit.factor, quantity });
+    rest -= quantity * unit.factor;
+  }
+  return `${base < 0 ? "−" : ""}${formatParts(parts)}`;
+}

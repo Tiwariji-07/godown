@@ -10,7 +10,10 @@ import { getDb } from "@/server/db";
 import { LANG_COOKIE } from "@/server/lang";
 import { REMEMBER_COOKIE, type Remembered } from "@/server/remember";
 import { checkLogin } from "@/server/login";
+import { priceToPaise } from "@/lib/money";
+import { accountInput, addAccount, addExpense, addTransfer, closeInput, expenseInput, MoneyError, reverseEntry, saveClose, transferInput } from "@/server/money";
 import { setOrdersLocked } from "@/server/orders";
+import { countInput, deliverOrder, purchaseInput, saveCount, savePurchase, StockError, undoDelivery } from "@/server/stock";
 import { hashPin, normalizePhone, pinProblem } from "@/server/pin";
 import { endSession, requireOwner, revokeUserSessions, startSession } from "@/server/session";
 
@@ -171,4 +174,134 @@ export async function setPersonActive(form: FormData) {
   await getDb().user.update({ where: { id }, data: { active } });
   if (!active) await revokeUserSessions(id);
   revalidatePath("/owner/shops");
+}
+
+// ---------- Stock ----------
+
+const MAX_BILL_PHOTO_BYTES = 1_500_000;
+
+function parseJson(form: FormData) {
+  try {
+    return JSON.parse(String(form.get("payload") ?? "null")) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+const firstIssue = (error: { issues: { message: string }[] }) => error.issues[0]?.message ?? "Check the form.";
+
+export async function savePurchaseAction(_state: FormState, form: FormData): Promise<FormState> {
+  const user = await requireOwner();
+  const parsed = purchaseInput.safeParse(parseJson(form));
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  const photo = form.get("photo");
+  let photoData: { data: Uint8Array<ArrayBuffer>; type: string } | undefined;
+  if (photo instanceof File && photo.size > 0) {
+    if (photo.size > MAX_BILL_PHOTO_BYTES || !["image/webp", "image/jpeg", "image/png"].includes(photo.type)) return { error: "The bill photo is too large or not an image." };
+    photoData = { data: new Uint8Array(await photo.arrayBuffer()), type: photo.type };
+  }
+  try {
+    await savePurchase(user, parsed.data, photoData);
+  } catch (error) {
+    if (error instanceof StockError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath("/owner", "layout");
+  redirect("/owner/items?saved=purchase");
+}
+
+export async function saveCountAction(_state: FormState, form: FormData): Promise<FormState> {
+  const user = await requireOwner();
+  const parsed = countInput.safeParse(parseJson(form));
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  await saveCount(user, parsed.data);
+  revalidatePath("/owner", "layout");
+  redirect("/owner/items?saved=count");
+}
+
+export async function deliverAction(form: FormData) {
+  const user = await requireOwner();
+  await deliverOrder(user, text(form, "orderId"));
+  revalidatePath("/owner", "layout");
+}
+
+export async function undoDeliverAction(form: FormData) {
+  const user = await requireOwner();
+  await undoDelivery(user, text(form, "orderId"));
+  revalidatePath("/owner", "layout");
+}
+
+// ---------- Money ----------
+
+/** Reads a money field. Empty is null; a bad value is "invalid". */
+const moneyField = (form: FormData, name: string) => priceToPaise(text(form, name));
+
+export async function saveCloseAction(_state: FormState, form: FormData): Promise<FormState> {
+  const user = await requireOwner();
+  const ownerCashPaise = moneyField(form, "ownerCash");
+  const upiPaise = moneyField(form, "upi");
+  if (ownerCashPaise === "invalid" || upiPaise === "invalid") return { error: "Write amounts in rupees, for example 4250 or 4250.50." };
+  const parsed = closeInput.safeParse({ shopId: text(form, "shopId"), salesDate: text(form, "salesDate"), ownerCashPaise, upiPaise });
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  try {
+    await saveClose(user, parsed.data);
+  } catch (error) {
+    if (error instanceof MoneyError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath("/owner/money", "layout");
+  return { ok: true };
+}
+
+export async function addExpenseAction(_state: FormState, form: FormData): Promise<FormState> {
+  const user = await requireOwner();
+  const amountPaise = moneyField(form, "amount");
+  if (amountPaise === null || amountPaise === "invalid") return { error: "Write the amount in rupees." };
+  const parsed = expenseInput.safeParse({ date: text(form, "date"), accountId: text(form, "accountId"), amountPaise, category: text(form, "category"), shopId: text(form, "shopId") || null, note: text(form, "note") });
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  await addExpense(user, parsed.data);
+  revalidatePath("/owner/money", "layout");
+  redirect("/owner/money?saved=expense");
+}
+
+export async function addTransferAction(_state: FormState, form: FormData): Promise<FormState> {
+  const user = await requireOwner();
+  const amountPaise = moneyField(form, "amount");
+  if (amountPaise === null || amountPaise === "invalid") return { error: "Write the amount in rupees." };
+  const parsed = transferInput.safeParse({ date: text(form, "date"), fromId: text(form, "fromId"), toId: text(form, "toId"), amountPaise, note: text(form, "note") });
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  try {
+    await addTransfer(user, parsed.data);
+  } catch (error) {
+    if (error instanceof MoneyError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath("/owner/money", "layout");
+  redirect("/owner/money?saved=transfer");
+}
+
+export async function reverseEntryAction(_state: FormState, form: FormData): Promise<FormState> {
+  const user = await requireOwner();
+  try {
+    await reverseEntry(user, text(form, "entryId"));
+  } catch (error) {
+    if (error instanceof MoneyError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath("/owner/money", "layout");
+  return { ok: true };
+}
+
+export async function addAccountAction(_state: FormState, form: FormData): Promise<FormState> {
+  await requireOwner();
+  const parsed = accountInput.safeParse({ name: text(form, "name"), kind: text(form, "kind"), shopId: text(form, "shopId") || null });
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  try {
+    await addAccount(parsed.data);
+  } catch (error) {
+    if (error instanceof MoneyError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath("/owner/money", "layout");
+  return { ok: true };
 }

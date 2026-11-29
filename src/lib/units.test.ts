@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatParts, parseUnits, unitsToText } from "./units";
+import { formatBase, formatParts, parseUnits, unitsToText } from "./units";
 
 describe("parseUnits", () => {
   it("reads units and sorts them from small to large", () => {
@@ -26,5 +26,17 @@ describe("parseUnits", () => {
 describe("formatParts", () => {
   it("puts the largest unit first and drops zero quantities", () => {
     expect(formatParts([{ unitName: "strip", factor: 12, quantity: 3 }, { unitName: "box", factor: 120, quantity: 2 }, { unitName: "packet", factor: 1, quantity: 0 }])).toBe("2 box · 3 strip");
+  });
+});
+
+describe("formatBase", () => {
+  const units = [{ name: "packet", factor: 1 }, { name: "strip", factor: 12 }, { name: "box", factor: 120 }];
+  it("uses the largest units first", () => {
+    expect(formatBase(263, units)).toBe("2 box · 1 strip · 11 packet");
+    expect(formatBase(120, units)).toBe("1 box");
+  });
+  it("shows zero and negative stock", () => {
+    expect(formatBase(0, units)).toBe("0 packet");
+    expect(formatBase(-13, units)).toBe("−1 strip · 1 packet");
   });
 });

@@ -3,23 +3,11 @@
 import { useActionState, useState } from "react";
 import { saveItem, type FormState } from "@/app/actions";
 import type { Dict } from "@/lib/i18n";
+import { shrinkPhoto } from "@/lib/photo";
 
 type ItemValues = { id: string; name: string; localNames: string; category: string; rack: string; sortOrder: number; active: boolean; units: string; photoUrl: string | null };
 
 const PHOTO_SIZE = 320;
-
-/** Crops the photo to a square and makes it small, so 100 photos load fast on a weak network. */
-async function shrinkPhoto(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = PHOTO_SIZE;
-  canvas.height = PHOTO_SIZE;
-  canvas.getContext("2d")!.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.8));
-  if (blob && blob.type === "image/webp") return blob;
-  return new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => (value ? resolve(value) : reject(new Error("photo"))), "image/jpeg", 0.8));
-}
 
 export function ItemForm({ item, t, saveLabel, categories }: { item: ItemValues | null; t: Dict["items"]; saveLabel: string; categories: string[] }) {
   const [photo, setPhoto] = useState<Blob | null>(null);
@@ -76,7 +64,7 @@ export function ItemForm({ item, t, saveLabel, categories }: { item: ItemValues 
           onChange={async (event) => {
             const file = event.target.files?.[0];
             if (!file) return;
-            const small = await shrinkPhoto(file);
+            const small = await shrinkPhoto(file, PHOTO_SIZE, true);
             setPhoto(small);
             setPreview(URL.createObjectURL(small));
           }}

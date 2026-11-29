@@ -23,3 +23,10 @@ export const MoreIcon = () => (
     <path d="M4 6h16M4 12h16M4 18h16" />
   </svg>
 );
+export const MoneyIcon = () => (
+  <svg {...base}>
+    <rect x="2.5" y="6" width="19" height="12" rx="2" />
+    <circle cx="12" cy="12" r="2.5" />
+    <path d="M6 9.5v5M18 9.5v5" />
+  </svg>
+);

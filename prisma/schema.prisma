@@ -28,6 +28,8 @@ model Shop {
   users     User[]
   orders    Order[]
   closes    DailyClose[]
+  accounts  Account[]
+  money     MoneyEntry[]
 }
 
 model User {
@@ -46,6 +48,10 @@ model User {
   sessions     Session[]
   sentOrders   Order[]    @relation("sentBy")
   auditLogs    AuditLog[]
+  purchases    Purchase[]
+  stockMoves   StockMove[]
+  stockCounts  StockCount[]
+  moneyEntries MoneyEntry[]
 }
 
 model Session {
@@ -73,10 +79,14 @@ model Item {
   photo        Bytes?
   photoType    String?
   photoVersion Int         @default(0)
+  /// Cost of one base unit in paise, from the last purchase. Used for profit.
+  costPaise    Int?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
-  units        ItemUnit[]
-  orderLines   OrderLine[]
+  units         ItemUnit[]
+  orderLines    OrderLine[]
+  purchaseLines PurchaseLine[]
+  stockMoves    StockMove[]
 }
 
 /// A unit of an item. The base unit has factor 1. Other units hold `factor` base units.
@@ -84,9 +94,10 @@ model ItemUnit {
   id         String      @id @default(cuid())
   itemId     String
   item       Item        @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  name       String
-  factor     Int
-  orderLines OrderLine[]
+  name          String
+  factor        Int
+  orderLines    OrderLine[]
+  purchaseLines PurchaseLine[]
 
   @@unique([itemId, name])
 }
@@ -103,8 +114,11 @@ model Order {
   sentAt    DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   /// Set when packing starts. After this, workers cannot change the order.
-  lockedAt  DateTime?
-  lines     OrderLine[]
+  lockedAt    DateTime?
+  /// Set when the bag leaves the godown. The goods then leave godown stock.
+  deliveredAt DateTime?
+  lines       OrderLine[]
+  stockMoves  StockMove[]
 
   @@unique([shopId, forDate])
   @@index([forDate])
@@ -133,6 +147,12 @@ model DailyClose {
   salesDate       DateTime  @db.Date
   workerCashPaise Int?
   workerCashAt    DateTime?
+  /// The owner's own count of the cash. This is the final number.
+  ownerCashPaise  Int?
+  /// The UPI total from the shop's bank app.
+  upiPaise        Int?
+  closedAt        DateTime?
+  money           MoneyEntry[]
 
   @@unique([shopId, salesDate])
 }
@@ -150,4 +170,145 @@ model AuditLog {
   newValue String?
 
   @@index([entity, entityId])
+}
+
+model Supplier {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  phone     String     @default("")
+  createdAt DateTime   @default(now())
+  purchases Purchase[]
+}
+
+/// A wholesale or distributor bill. Its lines add stock to the godown.
+model Purchase {
+  id          String         @id @default(cuid())
+  supplierId  String
+  supplier    Supplier       @relation(fields: [supplierId], references: [id])
+  billDate    DateTime       @db.Date
+  totalPaise  Int
+  /// Paid at the time of the purchase. The rest is due to the supplier.
+  paidPaise   Int            @default(0)
+  note        String         @default("")
+  photo       Bytes?
+  photoType   String?
+  createdById String
+  createdBy   User           @relation(fields: [createdById], references: [id])
+  createdAt   DateTime       @default(now())
+  lines       PurchaseLine[]
+  stockMoves  StockMove[]
+  money       MoneyEntry[]
+
+  @@index([billDate])
+}
+
+model PurchaseLine {
+  id             String   @id @default(cuid())
+  purchaseId     String
+  purchase       Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  itemId         String
+  item           Item     @relation(fields: [itemId], references: [id])
+  unitId         String
+  unit           ItemUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  quantity       Int
+  baseQuantity   Int
+  unitPricePaise Int
+  totalPaise     Int
+}
+
+enum StockMoveKind {
+  PURCHASE
+  DELIVERY
+  COUNT
+}
+
+/// Stock of an item = the sum of its moves, in base units. In is positive, out is negative.
+model StockMove {
+  id            String        @id @default(cuid())
+  itemId        String
+  item          Item          @relation(fields: [itemId], references: [id])
+  kind          StockMoveKind
+  baseQuantity  Int
+  /// For a count: the stock the app expected and the stock that was counted.
+  expectedBase  Int?
+  countedBase   Int?
+  purchaseId    String?
+  purchase      Purchase?     @relation(fields: [purchaseId], references: [id])
+  orderId       String?
+  order         Order?        @relation(fields: [orderId], references: [id])
+  stockCountId  String?
+  stockCount    StockCount?   @relation(fields: [stockCountId], references: [id])
+  createdById   String
+  createdBy     User          @relation(fields: [createdById], references: [id])
+  at            DateTime      @default(now())
+
+  @@index([itemId])
+  @@index([orderId])
+}
+
+model StockCount {
+  id          String      @id @default(cuid())
+  createdById String
+  createdBy   User        @relation(fields: [createdById], references: [id])
+  at          DateTime    @default(now())
+  moves       StockMove[]
+}
+
+enum AccountKind {
+  CASH
+  BANK
+}
+
+model Account {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  kind      AccountKind
+  /// The shop whose UPI QR pays into this bank account.
+  shopId    String?
+  shop      Shop?        @relation(fields: [shopId], references: [id])
+  active    Boolean      @default(true)
+  sortOrder Int          @default(0)
+  createdAt DateTime     @default(now())
+  entries   MoneyEntry[]
+}
+
+enum MoneyKind {
+  CASH_SALE
+  UPI_SALE
+  EXPENSE
+  SUPPLIER_PAYMENT
+  TRANSFER
+  OTHER
+}
+
+/// The one ledger for all money. Money in is positive, money out is negative.
+/// Entries are never deleted; a mistake is fixed with a reverse entry (`reversesId`).
+model MoneyEntry {
+  id            String      @id @default(cuid())
+  date          DateTime    @db.Date
+  accountId     String
+  account       Account     @relation(fields: [accountId], references: [id])
+  amountPaise   Int
+  kind          MoneyKind
+  shopId        String?
+  shop          Shop?       @relation(fields: [shopId], references: [id])
+  category      String      @default("")
+  note          String      @default("")
+  purchaseId    String?
+  purchase      Purchase?   @relation(fields: [purchaseId], references: [id])
+  closeId       String?
+  close         DailyClose? @relation(fields: [closeId], references: [id])
+  /// Both sides of one transfer have the same group.
+  transferGroup String?
+  reversesId    String?     @unique
+  reverses      MoneyEntry? @relation("reverse", fields: [reversesId], references: [id])
+  reversedBy    MoneyEntry? @relation("reverse")
+  createdById   String
+  createdBy     User        @relation(fields: [createdById], references: [id])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([accountId])
+  @@index([date])
+  @@index([closeId])
 }

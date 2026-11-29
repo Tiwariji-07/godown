@@ -4,13 +4,28 @@ An app to run a central godown that supplies four paan shops, one kirana shop an
 
 The app replaces the paper order lists and the account book. Read the full plan in [docs/PLAN.md](docs/PLAN.md).
 
-## What works now (build step 1)
+## What works now (build steps 1 to 3)
+
+**Step 2: stock**
+- **Items** shows the stock of each item in mixed units ("2 box · 3 strip"), with a search.
+- **Purchase:** a wholesale bill adds stock, updates the item cost, and takes the amount paid from an account. The rest is due to the supplier.
+- **Count stock:** enter what is on the racks; the app saves only the differences. The first count is the opening stock.
+- **Mark delivered** on a packed shop takes its goods out of godown stock. "Undo delivery" puts them back.
+
+**Step 3: money**
+- **Balances** of cash in hand and each bank account.
+- **Close the day:** your cash count next to the worker's count, and the UPI total of each shop.
+- **Expenses** (rent, wages, electricity, petrol, godown, other), for one shop or common.
+- **Transfers** between accounts.
+- Money entries are never deleted. "Reverse" adds a correcting entry, and changes to a cash count are kept in the audit log.
+
+**Step 1: orders**
 
 - **Login** with a phone number and a PIN. After 5 wrong PINs, the account locks for 15 minutes.
 - **Worker order screen.** A grid of items with photos and local names, + and − buttons, units (packet, strip, box), search, "Copy last order", and the cash count for the day. If the phone has no network, the order stays on the phone and sends when the network returns.
 - **Owner "Today" screen.** Which shops sent their order, the number of lines, and the cash of each shop. "Start packing" stops changes from workers.
 - **Owner order screen.** The owner can check or change an order, or type in a paper list.
-- **Pick list.** All orders added together and sorted by rack, plus a packing list for each shop. It prints.
+- **Packing.** One shop at a time: its items in rack order, ticks, and "Next shop" when the bag is full.
 - **Items.** Name, other names, rack, units and a photo. The app makes photos small before upload.
 - **Shops and people.** Add shops, workers and owners. Set a new PIN. Stop the access of a person.
 - **Hindi and English** on every screen.

@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
+import { deliverAction, undoDeliverAction } from "@/app/actions";
 import { fill, type Dict } from "@/lib/i18n";
 import { useStoredJson } from "@/lib/local-store";
 import type { PackShop } from "@/lib/picklist";
+import { SubmitButton } from "./submit-button";
 
 type Texts = Dict["pick"];
 
@@ -38,7 +40,7 @@ function Progress({ done, total, label }: { done: number; total: number; label: 
 }
 
 /** All shops of the day. One person packs one shop's bag at a time, so this is the list to choose from. */
-export function PackShopList({ date, shops, t }: { date: string; shops: PackShop[]; t: Texts }) {
+export function PackShopList({ date, shops, delivered, t }: { date: string; shops: PackShop[]; delivered: Record<string, boolean>; t: Texts }) {
   const { ticks } = usePacked(date);
   const done = shops.filter((shop) => packedCount(shop, ticks) === shop.items.length).length;
   return (
@@ -59,7 +61,9 @@ export function PackShopList({ date, shops, t }: { date: string; shops: PackShop
                 <span className="muted">
                   {shop.items.length} {t.items}
                 </span>
-                {finished ? (
+                {delivered[shop.shopId] ? (
+                  <span className="pill good">✓ {t.delivered}</span>
+                ) : finished ? (
                   <span className="pill good">✓ {t.packed}</span>
                 ) : count > 0 ? (
                   <span className="pill warn">{fill(t.inProgress, { done: count, total: shop.items.length })}</span>
@@ -76,14 +80,14 @@ export function PackShopList({ date, shops, t }: { date: string; shops: PackShop
 }
 
 /** One shop's bag: its items in rack order, so one walk through the godown fills the bag. */
-export function PackOneShop({ date, shop, shops, note, t }: { date: string; shop: PackShop; shops: PackShop[]; note: string; t: Texts }) {
+export function PackOneShop({ date, shop, shops, note, order, delivered, t }: { date: string; shop: PackShop; shops: PackShop[]; note: string; order: { id: string; delivered: boolean }; delivered: Record<string, boolean>; t: Texts }) {
   const { ticks, toggle, clearShop } = usePacked(date);
   const count = packedCount(shop, ticks);
   const finished = count === shop.items.length;
 
   // The next shop in the usual order that still has items to pack.
   const index = shops.findIndex((each) => each.shopId === shop.shopId);
-  const next = [...shops.slice(index + 1), ...shops.slice(0, index)].find((each) => packedCount(each, ticks) < each.items.length);
+  const next = [...shops.slice(index + 1), ...shops.slice(0, index)].find((each) => !delivered[each.shopId] && packedCount(each, ticks) < each.items.length);
 
   // Group the items under their rack. The list is already sorted by rack.
   const racks: { rack: string; items: PackShop["items"] }[] = [];
@@ -121,10 +125,22 @@ export function PackOneShop({ date, shop, shops, note, t }: { date: string; shop
       {count > 0 && (
         <button className="link-button" onClick={() => clearShop(shop.shopId)}>{t.clearTicks}</button>
       )}
-      {finished && (
+      {order.delivered && (
+        <form action={undoDeliverAction} className="center">
+          <input type="hidden" name="orderId" value={order.id} />
+          <SubmitButton className="link-button">{t.undoDeliver}</SubmitButton>
+        </form>
+      )}
+      {(finished || order.delivered) && (
         <div className="bottom-action owner">
-          <p className="notice center">✓ {fill(t.shopDone, { shop: shop.shopName })}</p>
-          {next ? (
+          <p className="notice center">✓ {order.delivered ? `${t.delivered}. ${t.deliveredHint}` : fill(t.shopDone, { shop: shop.shopName })}</p>
+          {!order.delivered ? (
+            // Packed but still in the godown: the next step is to hand it over.
+            <form action={deliverAction} style={{ marginTop: 10 }}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <SubmitButton className="btn block big">{t.deliver}</SubmitButton>
+            </form>
+          ) : next ? (
             <Link prefetch={false} href={shopHref(date, next.shopId)} className="btn block big" style={{ marginTop: 10 }}>
               {fill(t.nextShop, { shop: next.shopName })} →
             </Link>

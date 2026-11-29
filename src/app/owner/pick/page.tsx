@@ -22,7 +22,7 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
       where: { order: { forDate: toDbDate(date), shop: { active: true } } },
       select: { quantity: true, item: { select: { id: true, name: true, rack: true } }, unit: { select: { name: true, factor: true } }, order: { select: { shop: { select: { id: true, name: true, code: true, sortOrder: true } } } } },
     }),
-    db.order.findMany({ where: { forDate: toDbDate(date), note: { not: "" } }, select: { shopId: true, note: true } }),
+    db.order.findMany({ where: { forDate: toDbDate(date) }, select: { id: true, shopId: true, note: true, deliveredAt: true } }),
   ]);
   const { shops } = buildPickList(
     lines.map((line) => ({
@@ -39,10 +39,12 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
     })),
   );
 
+  const orderByShop = new Map(notes.map((order) => [order.shopId, order]));
+  const delivered = Object.fromEntries(notes.map((order) => [order.shopId, Boolean(order.deliveredAt)]));
   const shop = shops.find((each) => each.shopId === shopId);
-  if (shop) {
-    const note = notes.find((each) => each.shopId === shop.shopId)?.note ?? "";
-    return <PackOneShop key={`${date}:${shop.shopId}`} date={date} shop={shop} shops={shops} note={note} t={t.pick} />;
+  const order = shop && orderByShop.get(shop.shopId);
+  if (shop && order) {
+    return <PackOneShop key={`${date}:${shop.shopId}`} date={date} shop={shop} shops={shops} note={order.note} order={{ id: order.id, delivered: Boolean(order.deliveredAt) }} delivered={delivered} t={t.pick} />;
   }
 
   return (
@@ -56,7 +58,7 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
           <Link prefetch={false} className="btn secondary small" href={`/owner/pick?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
         </div>
       </div>
-      {shops.length === 0 ? <p className="notice warn">{t.pick.empty}</p> : <PackShopList key={date} date={date} shops={shops} t={t.pick} />}
+      {shops.length === 0 ? <p className="notice warn">{t.pick.empty}</p> : <PackShopList key={date} date={date} shops={shops} delivered={delivered} t={t.pick} />}
     </div>
   );
 }

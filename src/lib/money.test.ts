@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRupees, rupeesToPaise } from "./money";
+import { formatMoney, formatRupees, priceToPaise, rupeesToPaise } from "./money";
 
 describe("money", () => {
   it("reads whole rupees as paise", () => {
@@ -16,5 +16,22 @@ describe("money", () => {
 
   it("formats with Indian grouping", () => {
     expect(formatRupees(12345600)).toBe("₹1,23,456");
+  });
+});
+
+describe("prices", () => {
+  it("reads rupees with up to 2 paise digits", () => {
+    expect(priceToPaise("245.50")).toBe(24550);
+    expect(priceToPaise("245.5")).toBe(24550);
+    expect(priceToPaise("₹1,200")).toBe(120000);
+    expect(priceToPaise("")).toBeNull();
+    expect(priceToPaise("1.234")).toBe("invalid");
+    expect(priceToPaise("-4")).toBe("invalid");
+  });
+
+  it("formats money with paise only when there are paise", () => {
+    expect(formatMoney(24550)).toBe("₹245.50");
+    expect(formatMoney(120000)).toBe("₹1,200");
+    expect(formatMoney(-5000)).toBe("−₹50");
   });
 });
