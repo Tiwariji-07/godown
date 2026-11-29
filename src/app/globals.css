@@ -57,8 +57,9 @@ button:active:not(:disabled), .btn:active, a.card:active { transform: scale(0.97
 .topbar .brand { font-size: 19px; font-weight: 800; text-decoration: none; }
 .topbar .who { color: color-mix(in oklab, var(--paper) 70%, var(--ink)); font-size: 13px; }
 .topbar form { margin: 0; }
-.topbar .link { background: none; border: 0; color: var(--paper); cursor: pointer; font-size: 15px; padding: 10px 4px; text-decoration: underline; }
-.topbar-end { align-items: center; display: flex; gap: 10px; }
+.topbar .link { background: none; border: 0; color: var(--paper); cursor: pointer; font-size: 15px; min-height: 44px; padding: 10px 6px; text-decoration: underline; text-underline-offset: 3px; }
+.topbar-end { align-items: center; display: flex; gap: 18px; }
+@media (max-width: 719px) { .owner-header .topbar-end { display: none; } }
 
 main { margin: 0 auto; max-width: 960px; padding: 16px 16px 130px; }
 .page-head { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-bottom: 14px; }
@@ -129,12 +130,12 @@ main { margin: 0 auto; max-width: 960px; padding: 16px 16px 130px; }
 .tile .photo { aspect-ratio: 16 / 9; background: var(--paper); border: 0; cursor: pointer; display: grid; overflow: hidden; padding: 0; place-items: center; width: 100%; }
 .tile .photo:active { transform: none; filter: brightness(0.94); }
 .tile .photo img { height: 100%; object-fit: cover; width: 100%; }
-.tile .photo .initials { color: var(--ink-soft); font-size: 30px; font-weight: 800; }
+.tile .photo .initials { align-items: center; color: color-mix(in oklab, var(--ink) 70%, transparent); display: flex; font-size: 30px; font-weight: 800; height: 100%; justify-content: center; width: 100%; }
 .tile .badge { align-items: center; background: var(--leaf); border-radius: 999px; box-shadow: 0 0 0 3px var(--card); color: white; display: flex; font-size: 16px; font-weight: 800; height: 32px; justify-content: center; min-width: 32px; padding: 0 8px; position: absolute; right: 8px; top: 8px; }
 .tile .name { font-weight: 800; line-height: 1.2; padding: 0 10px; }
 .tile .alias { color: var(--ink-soft); display: block; font-size: 13px; font-weight: 500; margin-top: 2px; }
 .tile .units { background: var(--paper); border-radius: 8px; display: flex; margin: 0 10px; padding: 2px; }
-.tile .units button { background: none; border: 0; border-radius: 6px; cursor: pointer; flex: 1; font-size: 14px; min-height: 34px; padding: 2px 4px; }
+.tile .units button { background: none; border: 0; border-radius: 6px; cursor: pointer; flex: 1; font-size: 14px; min-height: 40px; padding: 2px 4px; }
 .tile .units button[aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 700; }
 .stepper { align-items: center; display: grid; gap: 6px; grid-template-columns: 44px 1fr 44px; padding: 0 10px; }
 .stepper button { background: var(--ink); border: 0; border-radius: var(--radius-button); color: var(--paper); cursor: pointer; font-size: 24px; font-weight: 700; height: 44px; }
@@ -179,7 +180,7 @@ main { margin: 0 auto; max-width: 960px; padding: 16px 16px 130px; }
   .tabbar a { align-items: center; border-radius: var(--radius-button); color: var(--ink-soft); display: flex; flex-direction: column; font-size: 13px; gap: 2px; min-height: 50px; justify-content: center; text-decoration: none; }
   .tabbar a[aria-current="page"] { color: var(--ink); font-weight: 800; }
   .tabbar a[aria-current="page"] .tab-icon { background: var(--leaf-soft); color: var(--leaf-dark); }
-  .tab-icon { border-radius: 999px; font-size: 18px; line-height: 1; padding: 4px 16px; }
+  .tab-icon { border-radius: 999px; display: flex; padding: 3px 16px; }
   .owner-main { padding-bottom: calc(var(--tabbar-height) + 120px); }
   .bottom-action.owner { bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom)); }
 }
@@ -195,6 +196,11 @@ main { margin: 0 auto; max-width: 960px; padding: 16px 16px 130px; }
 .shop-name { font-size: 19px; font-weight: 800; text-decoration: none; }
 .shop-card .money { font-size: 19px; }
 .shop-note { font-size: 15px; margin: 0; }
+.chevron { color: var(--ink-soft); font-weight: 700; margin-left: 4px; }
+.open-link { color: var(--red); font-weight: 700; min-height: 40px; display: inline-flex; align-items: center; }
+.skeleton { display: grid; gap: 12px; padding-top: 4px; }
+.skeleton div { animation: pulse 1.2s ease-in-out infinite; background: color-mix(in oklab, var(--ink) 8%, var(--paper)); border-radius: var(--radius-card); }
+@keyframes pulse { 50% { opacity: 0.5; } }
 .menu { display: grid; padding: 4px 14px; }
 .menu-row { align-items: center; border-top: 1px solid var(--line); display: flex; gap: 10px; justify-content: space-between; margin: 0; min-height: 60px; text-decoration: none; }
 .menu-row:first-child { border-top: 0; }

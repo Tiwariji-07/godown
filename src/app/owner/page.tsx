@@ -3,6 +3,7 @@ import { lockOrders, startPacking } from "@/app/actions";
 import { addDays, deliveryDateFor, formatDay, formatTime, isDateString, salesDateFor, toDbDate } from "@/lib/dates";
 import { fill } from "@/lib/i18n";
 import { formatRupees } from "@/lib/money";
+import { SubmitButton } from "@/components/submit-button";
 import { getDb } from "@/server/db";
 import { getDict } from "@/server/lang";
 import { requireOwner } from "@/server/session";
@@ -73,10 +74,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             return (
               <div key={shop.id} className="card shop-card missing">
                 <div className="row">
-                  <Link href={`/owner/orders/${shop.id}?date=${date}`} className="shop-name">{shop.name}</Link>
+                  <span className="shop-name">{shop.name}</span>
                   {phone ? <a className="btn danger-solid small" href={`tel:+91${phone}`}>{t.today.call}</a> : <span className="muted">{t.today.noWorker}</span>}
                 </div>
-                <span className="pill bad">{t.today.notSent}</span>
+                <div className="row">
+                  <span className="pill bad">{t.today.notSent}</span>
+                  <Link href={`/owner/orders/${shop.id}?date=${date}`} className="open-link">{t.today.enterOrder} ›</Link>
+                </div>
               </div>
             );
           }
@@ -84,12 +88,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <Link key={shop.id} href={`/owner/orders/${shop.id}?date=${date}`} className="card shop-card">
               <div className="row">
                 <span className="shop-name">{shop.name}</span>
-                <strong className="money">{cash == null ? "—" : formatRupees(cash)}</strong>
+                <strong className="money">
+                  {cash == null ? "—" : formatRupees(cash)} <span className="chevron" aria-hidden="true">›</span>
+                </strong>
               </div>
               <div className="row muted">
                 <span>
-                  {order.lockedAt ? t.today.packing : t.today.sent} {formatTime(order.sentAt, lang)} · {order._count.lines} {order._count.lines === 1 ? t.order.item : t.order.items}
+                  {t.today.sent} {formatTime(order.sentAt, lang)} · {order._count.lines} {order._count.lines === 1 ? t.order.item : t.order.items}
                 </span>
+                {order.lockedAt && <span className="pill muted">{t.today.packing}</span>}
               </div>
               {order.note && <p className="shop-note">“{order.note}”</p>}
             </Link>
@@ -105,13 +112,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               <form action={lockOrders}>
                 <input type="hidden" name="date" value={date} />
                 <input type="hidden" name="locked" value="false" />
-                <button className="link-button block">{t.today.reopen}</button>
+                <SubmitButton className="link-button block">{t.today.reopen}</SubmitButton>
               </form>
             </div>
           ) : (
             <form action={startPacking}>
               <input type="hidden" name="date" value={date} />
-              <button className="btn block big">{t.today.startAndPick}</button>
+              <SubmitButton className="btn block big">{t.today.startAndPick}</SubmitButton>
               <p className="muted center">{t.today.lockHint}</p>
             </form>
           )}

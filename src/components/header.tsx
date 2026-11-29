@@ -13,9 +13,9 @@ export function LanguageSwitch({ lang, label, className = "btn secondary small" 
   );
 }
 
-export function Header({ lang, appName, who, logoutLabel, languageLabel, user }: { lang: Lang; appName: string; who: string; logoutLabel: string; languageLabel: string; user: { phone: string; name: string; shopName: string | null } }) {
+export function Header({ lang, appName, who, logoutLabel, languageLabel, user, owner = false }: { lang: Lang; appName: string; who: string; logoutLabel: string; languageLabel: string; user: { phone: string; name: string; shopName: string | null }; owner?: boolean }) {
   return (
-    <header className="topbar">
+    <header className={owner ? "topbar owner-header" : "topbar"}>
       <RememberLogin phone={user.phone} name={user.name} shopName={user.shopName} />
       <div>
         <Link href="/" className="brand">{appName}</Link>

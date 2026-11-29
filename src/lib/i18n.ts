@@ -86,6 +86,7 @@ const en = {
     startAndPick: "Start packing → Pick list",
     openPick: "Open pick list",
     noWorker: "No worker phone",
+    enterOrder: "Type in order",
   },
   pick: {
     title: "Pick list for",
@@ -239,6 +240,7 @@ const hi: Dict = {
     startAndPick: "पैकिंग शुरू करें → पिक लिस्ट",
     openPick: "पिक लिस्ट खोलें",
     noWorker: "कर्मचारी का फ़ोन नहीं",
+    enterOrder: "ऑर्डर लिखें",
   },
   pick: {
     title: "पिक लिस्ट",

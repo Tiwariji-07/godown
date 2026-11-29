@@ -66,6 +66,13 @@ function freshView(view: OrderView, mode: "worker" | "owner"): OrderView {
   return { ...view, forDate: today, lines: [], lastLines: hasLines ? view.lines : view.lastLines, lastForDate: hasLines ? view.forDate : view.lastForDate, note: "", cashRupees: null, sentAt: null, updatedAt: null, locked: false };
 }
 
+/** A soft background colour for each category, the same on every phone. */
+function categoryTint(category: string) {
+  let hash = 0;
+  for (const letter of category) hash = (hash * 31 + letter.charCodeAt(0)) % 360;
+  return category ? `oklch(90% 0.06 ${hash})` : undefined;
+}
+
 const vibrate = () => {
   try {
     navigator.vibrate?.(8);
@@ -357,8 +364,14 @@ export function OrderEditor({ view: serverView, t, lang, mode }: { view: OrderVi
                   vibrate();
                 }}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- small photos from our own API, already resized. */}
-                {item.photoUrl ? <img src={item.photoUrl} alt="" loading="lazy" /> : <span className="initials">{item.name.slice(0, 2).toUpperCase()}</span>}
+                {item.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- small photos from our own API, already resized.
+                  <img src={item.photoUrl} alt="" loading="lazy" />
+                ) : (
+                  <span className="initials" style={{ background: categoryTint(item.category) }}>
+                    {item.name.slice(0, 2).toUpperCase()}
+                  </span>
+                )}
               </button>
               {summary && <span className="badge" aria-hidden="true">{quantity > 0 ? quantity : "✓"}</span>}
               <div className="name">
