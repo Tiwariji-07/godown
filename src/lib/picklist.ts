@@ -3,6 +3,7 @@ import { formatParts, type QuantityPart } from "./units";
 export type PickLine = {
   shopId: string;
   shopName: string;
+  shopCode: string;
   shopSort: number;
   itemId: string;
   itemName: string;
@@ -12,9 +13,9 @@ export type PickLine = {
   quantity: number;
 };
 
-export type PickItem = { itemId: string; itemName: string; rack: string; total: string; shops: { shopName: string; quantity: string }[] };
+export type PickItem = { itemId: string; itemName: string; rack: string; total: string; shops: { shopName: string; shopCode: string; quantity: string }[] };
 export type PickRack = { rack: string; items: PickItem[] };
-export type PackShop = { shopId: string; shopName: string; items: { itemName: string; rack: string; quantity: string }[] };
+export type PackShop = { shopId: string; shopName: string; items: { itemId: string; itemName: string; rack: string; quantity: string }[] };
 
 function addPart(parts: QuantityPart[], line: PickLine) {
   const existing = parts.find((part) => part.unitName === line.unitName);
@@ -29,7 +30,7 @@ const byText = (a: string, b: string) => a.localeCompare(b, "en", { numeric: tru
  * Quantities stay in the units that the shops ordered, because people pick boxes and strips, not converted numbers.
  */
 export function buildPickList(lines: PickLine[]): { racks: PickRack[]; shops: PackShop[] } {
-  const items = new Map<string, { itemName: string; rack: string; total: QuantityPart[]; shops: Map<string, { shopName: string; shopSort: number; parts: QuantityPart[] }> }>();
+  const items = new Map<string, { itemName: string; rack: string; total: QuantityPart[]; shops: Map<string, { shopName: string; shopCode: string; shopSort: number; parts: QuantityPart[] }> }>();
   const shops = new Map<string, { shopName: string; shopSort: number; items: Map<string, { itemName: string; rack: string; parts: QuantityPart[] }> }>();
 
   for (const line of lines) {
@@ -37,7 +38,7 @@ export function buildPickList(lines: PickLine[]): { racks: PickRack[]; shops: Pa
     const item = items.get(line.itemId) ?? { itemName: line.itemName, rack: line.rack, total: [], shops: new Map() };
     items.set(line.itemId, item);
     addPart(item.total, line);
-    const itemShop = item.shops.get(line.shopId) ?? { shopName: line.shopName, shopSort: line.shopSort, parts: [] };
+    const itemShop = item.shops.get(line.shopId) ?? { shopName: line.shopName, shopCode: line.shopCode, shopSort: line.shopSort, parts: [] };
     item.shops.set(line.shopId, itemShop);
     addPart(itemShop.parts, line);
 
@@ -57,7 +58,7 @@ export function buildPickList(lines: PickLine[]): { racks: PickRack[]; shops: Pa
       itemName: item.itemName,
       rack: item.rack,
       total: formatParts(item.total),
-      shops: [...item.shops.values()].sort((a, b) => a.shopSort - b.shopSort || byText(a.shopName, b.shopName)).map((shop) => ({ shopName: shop.shopName, quantity: formatParts(shop.parts) })),
+      shops: [...item.shops.values()].sort((a, b) => a.shopSort - b.shopSort || byText(a.shopName, b.shopName)).map((shop) => ({ shopName: shop.shopName, shopCode: shop.shopCode, quantity: formatParts(shop.parts) })),
     });
   }
 
@@ -71,7 +72,7 @@ export function buildPickList(lines: PickLine[]): { racks: PickRack[]; shops: Pa
     .map(([shopId, shop]) => ({
       shopId,
       shopName: shop.shopName,
-      items: [...shop.items.values()].sort((a, b) => byText(a.rack, b.rack) || byText(a.itemName, b.itemName)).map((item) => ({ itemName: item.itemName, rack: item.rack, quantity: formatParts(item.parts) })),
+      items: [...shop.items.entries()].sort(([, a], [, b]) => byText(a.rack, b.rack) || byText(a.itemName, b.itemName)).map(([itemId, item]) => ({ itemId, itemName: item.itemName, rack: item.rack, quantity: formatParts(item.parts) })),
     }));
 
   return { racks, shops: packShops };

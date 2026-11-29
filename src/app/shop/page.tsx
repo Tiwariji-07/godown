@@ -14,7 +14,7 @@ export default async function ShopPage() {
   if (!view) redirect("/login");
   return (
     <>
-      <Header lang={lang} appName={t.appName} who={`${user.name} · ${user.shopName}`} logoutLabel={t.logout} languageLabel={t.otherLanguage} />
+      <Header lang={lang} appName={t.appName} who={`${user.name} · ${user.shopName}`} logoutLabel={t.logout} languageLabel={t.otherLanguage} user={user} />
       <main>
         <OrderEditorClient view={view} t={t.order} lang={lang} mode="worker" />
       </main>

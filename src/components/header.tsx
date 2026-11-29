@@ -2,6 +2,7 @@ import Link from "next/link";
 import { logout, setLanguage } from "@/app/actions";
 import type { Lang } from "@/lib/i18n";
 import { LogoutButton } from "./logout-button";
+import { RememberLogin } from "./remember-login";
 
 export function LanguageSwitch({ lang, label, className = "btn secondary small" }: { lang: Lang; label: string; className?: string }) {
   return (
@@ -12,9 +13,10 @@ export function LanguageSwitch({ lang, label, className = "btn secondary small" 
   );
 }
 
-export function Header({ lang, appName, who, logoutLabel, languageLabel }: { lang: Lang; appName: string; who: string; logoutLabel: string; languageLabel: string }) {
+export function Header({ lang, appName, who, logoutLabel, languageLabel, user }: { lang: Lang; appName: string; who: string; logoutLabel: string; languageLabel: string; user: { phone: string; name: string; shopName: string | null } }) {
   return (
     <header className="topbar">
+      <RememberLogin phone={user.phone} name={user.name} shopName={user.shopName} />
       <div>
         <Link href="/" className="brand">{appName}</Link>
         <div className="who">{who}</div>

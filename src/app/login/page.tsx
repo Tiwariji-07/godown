@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { LanguageSwitch } from "@/components/header";
-import { LoginForm } from "@/components/login-form";
+import { LoginFormClient } from "@/components/login-form-client";
 import { getDict } from "@/server/lang";
 import { currentUser } from "@/server/session";
 
@@ -9,13 +9,12 @@ export default async function LoginPage() {
   const { lang, t } = await getDict();
   return (
     <div className="login">
-      <div className="card">
-        <div className="row" style={{ marginBottom: 18 }}>
-          <strong style={{ fontSize: 20 }}>{t.appName}</strong>
+      <div className="login-card">
+        <div className="row">
+          <strong className="login-brand">{t.appName}</strong>
           <LanguageSwitch lang={lang} label={t.otherLanguage} />
         </div>
-        <h1>{t.login.title}</h1>
-        <LoginForm t={t.login} />
+        <LoginFormClient t={t.login} />
       </div>
     </div>
   );

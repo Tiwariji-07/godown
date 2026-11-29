@@ -17,9 +17,12 @@ export type FormState = { error?: string; ok?: boolean } | undefined;
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
-export async function login(_state: FormState, form: FormData): Promise<FormState> {
+export type LoginState = { error?: "wrong" | "locked"; at?: number } | undefined;
+
+export async function login(_state: LoginState, form: FormData): Promise<LoginState> {
   const result = await checkLogin(text(form, "phone"), text(form, "pin"));
-  if ("error" in result) return { error: result.error };
+  // `at` makes each answer new, so the form clears the PIN again after a second wrong try.
+  if ("error" in result) return { error: result.error, at: Date.now() };
   await startSession(result.userId);
   redirect("/");
 }
@@ -43,6 +46,16 @@ export async function lockOrders(form: FormData) {
   revalidatePath("/owner");
 }
 
+/** One tap for the morning: stop changes from workers and open the pick list. */
+export async function startPacking(form: FormData) {
+  await requireOwner();
+  const date = text(form, "date");
+  if (!isDateString(date)) return;
+  await setOrdersLocked(date, true);
+  revalidatePath("/owner");
+  redirect(`/owner/pick?date=${date}`);
+}
+
 const MAX_PHOTO_BYTES = 300_000;
 
 export async function saveItem(_state: FormState, form: FormData): Promise<FormState> {
@@ -53,7 +66,8 @@ export async function saveItem(_state: FormState, form: FormData): Promise<FormS
   const parsed = parseUnits(text(form, "units"));
   if ("error" in parsed) return { error: parsed.error };
   const localNames = [...new Set(text(form, "localNames").split(",").map((value) => value.trim()).filter(Boolean))];
-  const data = { name, localNames, rack: text(form, "rack").toUpperCase(), sortOrder: Number(text(form, "sortOrder")) || 0, active: form.get("active") === "on" };
+  const category = text(form, "category").replace(/\s+/g, " ").slice(0, 40);
+  const data = { name, localNames, category, rack: text(form, "rack").toUpperCase(), sortOrder: Number(text(form, "sortOrder")) || 0, active: form.get("active") === "on" };
 
   const photo = form.get("photo");
   let photoData: { photo: Uint8Array<ArrayBuffer> | null; photoType: string | null; photoVersion: { increment: number } } | undefined;
@@ -90,7 +104,8 @@ export async function saveShop(_state: FormState, form: FormData): Promise<FormS
   const name = text(form, "name");
   const kind = text(form, "kind") === "KIRANA" ? "KIRANA" : "PAAN";
   if (!name) return { error: "Write a shop name." };
-  const data = { name, kind, sortOrder: Number(text(form, "sortOrder")) || 0, active: id ? form.get("active") === "on" : true } as const;
+  const code = text(form, "code").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+  const data = { name, code, kind, sortOrder: Number(text(form, "sortOrder")) || 0, active: id ? form.get("active") === "on" : true } as const;
   try {
     if (id) await getDb().shop.update({ where: { id }, data });
     else await getDb().shop.create({ data });

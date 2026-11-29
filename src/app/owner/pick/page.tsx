@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { PrintButton } from "@/components/print-button";
+import { PickChecklistClient } from "@/components/pick-checklist-client";
 import { addDays, deliveryDateFor, formatDay, isDateString, toDbDate } from "@/lib/dates";
 import { buildPickList } from "@/lib/picklist";
+import { shopCode } from "@/lib/shops";
 import { getDb } from "@/server/db";
 import { getDict } from "@/server/lang";
 import { requireOwner } from "@/server/session";
@@ -13,12 +14,13 @@ export default async function PickPage({ searchParams }: { searchParams: Promise
   const { lang, t } = await getDict();
   const lines = await getDb().orderLine.findMany({
     where: { order: { forDate: toDbDate(date), shop: { active: true } } },
-    select: { quantity: true, item: { select: { id: true, name: true, rack: true } }, unit: { select: { name: true, factor: true } }, order: { select: { shop: { select: { id: true, name: true, sortOrder: true } } } } },
+    select: { quantity: true, item: { select: { id: true, name: true, rack: true } }, unit: { select: { name: true, factor: true } }, order: { select: { shop: { select: { id: true, name: true, code: true, sortOrder: true } } } } },
   });
-  const { racks, shops } = buildPickList(
+  const list = buildPickList(
     lines.map((line) => ({
       shopId: line.order.shop.id,
       shopName: line.order.shop.name,
+      shopCode: shopCode(line.order.shop.name, line.order.shop.code),
       shopSort: line.order.shop.sortOrder,
       itemId: line.item.id,
       itemName: line.item.name,
@@ -35,53 +37,12 @@ export default async function PickPage({ searchParams }: { searchParams: Promise
         <h1>
           {t.pick.title} {formatDay(date, lang)}
         </h1>
-        <div className="row no-print">
-          <Link className="btn secondary small" href={`/owner/pick?date=${addDays(date, -1)}`}>←</Link>
-          <Link className="btn secondary small" href={`/owner/pick?date=${addDays(date, 1)}`}>→</Link>
-          <PrintButton label={t.pick.print} />
+        <div className="row date-nav no-print">
+          <Link className="btn secondary small" href={`/owner/pick?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
+          <Link className="btn secondary small" href={`/owner/pick?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
         </div>
       </div>
-      {racks.length === 0 ? (
-        <p className="notice warn">{t.pick.empty}</p>
-      ) : (
-        <>
-          <section className="card">
-            <h2 style={{ marginBottom: 6 }}>{t.pick.byRack}</h2>
-            {racks.map((rack) => (
-              <div key={rack.rack || "none"} className="pick-rack">
-                <h2>{rack.rack ? `${t.pick.rack} ${rack.rack}` : t.pick.noRack}</h2>
-                {rack.items.map((item) => (
-                  <div key={item.itemId} className="pick-item">
-                    <div className="top">
-                      <span>{item.itemName}</span>
-                      <span>{item.total}</span>
-                    </div>
-                    <div className="shops">{item.shops.map((shop) => `${shop.shopName}: ${shop.quantity}`).join("   ·   ")}</div>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </section>
-          <h2 style={{ marginTop: 8 }}>{t.pick.byShop}</h2>
-          {shops.map((shop) => (
-            <section key={shop.shopId} className="card pack-shop">
-              <h2 style={{ marginBottom: 6 }}>{shop.shopName}</h2>
-              <table className="table">
-                <tbody>
-                  {shop.items.map((item) => (
-                    <tr key={item.itemName}>
-                      <td style={{ width: 28 }}>☐</td>
-                      <td>{item.itemName}</td>
-                      <td className="muted">{item.rack}</td>
-                      <td style={{ textAlign: "right", fontWeight: 800 }}>{item.quantity}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          ))}
-        </>
-      )}
+      {list.racks.length === 0 ? <p className="notice warn">{t.pick.empty}</p> : <PickChecklistClient date={date} list={list} t={{ ...t.pick, ...t.pickMore }} />}
     </div>
   );
 }

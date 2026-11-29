@@ -38,3 +38,7 @@ export function formatDay(date: string, lang: "en" | "hi") {
 export function formatTime(value: Date, lang: "en" | "hi") {
   return new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : "en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).format(value);
 }
+
+export function formatWeekday(date: string, lang: "en" | "hi") {
+  return new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : "en-IN", { weekday: "long", timeZone: "UTC" }).format(toDbDate(date));
+}

@@ -10,19 +10,19 @@ const LIFETIME_DAYS = 90;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const cookieOptions = () => ({ httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" });
 
-export type CurrentUser = { id: string; name: string; role: "OWNER" | "WORKER"; shopId: string | null; shopName: string | null };
+export type CurrentUser = { id: string; name: string; phone: string; role: "OWNER" | "WORKER"; shopId: string | null; shopName: string | null };
 
 export async function currentUser(): Promise<CurrentUser | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const session = await getDb().session.findUnique({
     where: { tokenHash: hashToken(token) },
-    select: { expiresAt: true, revokedAt: true, user: { select: { id: true, name: true, role: true, active: true, shopId: true, shop: { select: { name: true, active: true } } } } },
+    select: { expiresAt: true, revokedAt: true, user: { select: { id: true, name: true, phone: true, role: true, active: true, shopId: true, shop: { select: { name: true, active: true } } } } },
   });
   if (!session || session.revokedAt || session.expiresAt <= new Date() || !session.user.active) return null;
   const { user } = session;
   if (user.role === "WORKER" && (!user.shopId || !user.shop?.active)) return null;
-  return { id: user.id, name: user.name, role: user.role, shopId: user.shopId, shopName: user.shop?.name ?? null };
+  return { id: user.id, name: user.name, phone: user.phone, role: user.role, shopId: user.shopId, shopName: user.shop?.name ?? null };
 }
 
 export async function requireUser() {

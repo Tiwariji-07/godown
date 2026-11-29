@@ -10,7 +10,7 @@ function Result({ state, ok }: { state: { error?: string; ok?: boolean } | undef
   return null;
 }
 
-export function ShopForm({ t, shop }: { t: Dict; shop: { id: string; name: string; kind: "PAAN" | "KIRANA"; sortOrder: number; active: boolean } | null }) {
+export function ShopForm({ t, shop }: { t: Dict; shop: { id: string; name: string; code: string; kind: "PAAN" | "KIRANA"; sortOrder: number; active: boolean } | null }) {
   const [state, action, pending] = useActionState(saveShop, undefined);
   return (
     <form action={action} className="form-grid" style={{ marginTop: 10 }}>
@@ -20,6 +20,11 @@ export function ShopForm({ t, shop }: { t: Dict; shop: { id: string; name: strin
         <label className="field">
           <span>{t.shops.shopName}</span>
           <input name="name" defaultValue={shop?.name} required maxLength={60} />
+        </label>
+        <label className="field">
+          <span>{t.shops.code}</span>
+          <input name="code" defaultValue={shop?.code} maxLength={4} placeholder="S1" style={{ textTransform: "uppercase" }} />
+          <small>{t.shops.codeHint}</small>
         </label>
         <label className="field">
           <span>{t.shops.kind}</span>

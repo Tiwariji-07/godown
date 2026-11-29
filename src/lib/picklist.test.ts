@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildPickList, type PickLine } from "./picklist";
 
 const line = (shop: string, sort: number, item: string, rack: string, unitName: string, factor: number, quantity: number): PickLine => ({
-  shopId: shop, shopName: shop, shopSort: sort, itemId: item, itemName: item, rack, unitName, factor, quantity,
+  shopId: shop, shopName: shop, shopCode: shop.replace("Shop ", "S"), shopSort: sort, itemId: item, itemName: item, rack, unitName, factor, quantity,
 });
 
 describe("buildPickList", () => {
@@ -19,7 +19,7 @@ describe("buildPickList", () => {
     const { racks } = buildPickList(lines);
     const vimal = racks[0].items[0];
     expect(vimal.total).toBe("3 box · 3 strip");
-    expect(vimal.shops).toEqual([{ shopName: "Shop 1", quantity: "2 box · 3 strip" }, { shopName: "Shop 2", quantity: "1 box" }]);
+    expect(vimal.shops).toEqual([{ shopName: "Shop 1", shopCode: "S1", quantity: "2 box · 3 strip" }, { shopName: "Shop 2", shopCode: "S2", quantity: "1 box" }]);
   });
 
   it("sorts racks by name, puts items with no rack last, and drops zero lines", () => {
@@ -32,8 +32,8 @@ describe("buildPickList", () => {
     const { shops } = buildPickList(lines);
     expect(shops.map((shop) => shop.shopName)).toEqual(["Shop 1", "Shop 2"]);
     expect(shops[0].items).toEqual([
-      { itemName: "Vimal", rack: "A1", quantity: "2 box · 3 strip" },
-      { itemName: "Classic", rack: "B2", quantity: "10 packet" },
+      { itemId: "Vimal", itemName: "Vimal", rack: "A1", quantity: "2 box · 3 strip" },
+      { itemId: "Classic", itemName: "Classic", rack: "B2", quantity: "10 packet" },
     ]);
   });
 });

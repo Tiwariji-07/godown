@@ -1,5 +1,6 @@
 import { setPersonActive } from "@/app/actions";
 import { PersonForm, PinForm, ShopForm } from "@/components/shop-forms";
+import { shopCode } from "@/lib/shops";
 import { getDb } from "@/server/db";
 import { getDict } from "@/server/lang";
 import { requireOwner } from "@/server/session";
@@ -22,9 +23,9 @@ export default async function ShopsPage() {
         {shops.map((shop) => (
           <details key={shop.id}>
             <summary>
-              {shop.name} <span className="muted">· {s[shop.kind]}</span> {!shop.active && <span className="pill muted">{s.stopped}</span>}
+              {shop.name} <span className="muted">· {shopCode(shop.name, shop.code)} · {s[shop.kind]}</span> {!shop.active && <span className="pill muted">{s.stopped}</span>}
             </summary>
-            <ShopForm t={t} shop={{ id: shop.id, name: shop.name, kind: shop.kind, sortOrder: shop.sortOrder, active: shop.active }} />
+            <ShopForm t={t} shop={{ id: shop.id, name: shop.name, code: shop.code, kind: shop.kind, sortOrder: shop.sortOrder, active: shop.active }} />
           </details>
         ))}
         <details>

@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { saveItem, type FormState } from "@/app/actions";
 import type { Dict } from "@/lib/i18n";
 
-type ItemValues = { id: string; name: string; localNames: string; rack: string; sortOrder: number; active: boolean; units: string; photoUrl: string | null };
+type ItemValues = { id: string; name: string; localNames: string; category: string; rack: string; sortOrder: number; active: boolean; units: string; photoUrl: string | null };
 
 const PHOTO_SIZE = 320;
 
@@ -21,7 +21,7 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   return new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => (value ? resolve(value) : reject(new Error("photo"))), "image/jpeg", 0.8));
 }
 
-export function ItemForm({ item, t, saveLabel }: { item: ItemValues | null; t: Dict["items"]; saveLabel: string }) {
+export function ItemForm({ item, t, saveLabel, categories }: { item: ItemValues | null; t: Dict["items"]; saveLabel: string; categories: string[] }) {
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(item?.photoUrl ?? null);
   const [state, action, pending] = useActionState(async (previous: FormState, form: FormData) => {
@@ -44,6 +44,16 @@ export function ItemForm({ item, t, saveLabel }: { item: ItemValues | null; t: D
           <input name="rack" defaultValue={item?.rack} maxLength={20} placeholder="A1" />
         </label>
       </div>
+      <label className="field">
+        <span>{t.category}</span>
+        <input name="category" list="categories" defaultValue={item?.category} maxLength={40} autoComplete="off" />
+        <datalist id="categories">
+          {categories.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+        <small>{t.categoryHint}</small>
+      </label>
       <label className="field">
         <span>{t.localNames}</span>
         <input name="localNames" defaultValue={item?.localNames} maxLength={200} />

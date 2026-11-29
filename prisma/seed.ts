@@ -10,24 +10,24 @@ const SAMPLE_SHOPS = [
   { name: "Shop 2", kind: "PAAN" as const, sortOrder: 2 },
   { name: "Shop 3", kind: "PAAN" as const, sortOrder: 3 },
   { name: "Shop 4", kind: "PAAN" as const, sortOrder: 4 },
-  { name: "Kirana", kind: "KIRANA" as const, sortOrder: 5 },
+  { name: "Kirana", code: "K", kind: "KIRANA" as const, sortOrder: 5 },
 ];
 
-const SAMPLE_ITEMS: { name: string; localNames: string[]; rack: string; units: [string, number][] }[] = [
-  { name: "Vimal pan masala", localNames: ["Vimal"], rack: "A1", units: [["packet", 1], ["strip", 24], ["box", 240]] },
-  { name: "Rajnigandha", localNames: ["RG"], rack: "A1", units: [["packet", 1], ["strip", 12], ["box", 120]] },
-  { name: "Kamla Pasand", localNames: ["Kamla"], rack: "A2", units: [["packet", 1], ["strip", 24]] },
-  { name: "Gold Flake small", localNames: ["GF chhota", "Gold chhota"], rack: "B1", units: [["packet", 1], ["carton", 10]] },
-  { name: "Gold Flake king", localNames: ["GF bada"], rack: "B1", units: [["packet", 1], ["carton", 10]] },
-  { name: "Classic", localNames: [], rack: "B2", units: [["packet", 1], ["carton", 10]] },
-  { name: "Navy Cut", localNames: ["Wills"], rack: "B2", units: [["packet", 1], ["carton", 10]] },
-  { name: "Chaini Khaini", localNames: ["Khaini"], rack: "C1", units: [["packet", 1], ["strip", 12]] },
-  { name: "Baba 120", localNames: ["Baba"], rack: "C1", units: [["dibbi", 1], ["box", 10]] },
-  { name: "Supari", localNames: [], rack: "C2", units: [["packet", 1], ["ladi", 20]] },
-  { name: "Lighter", localNames: [], rack: "D1", units: [["piece", 1], ["box", 25]] },
-  { name: "Matchbox", localNames: ["Machis"], rack: "D1", units: [["piece", 1], ["bundle", 10]] },
-  { name: "Mint candy", localNames: ["Toffee"], rack: "D2", units: [["jar", 1]] },
-  { name: "Cold drink 250 ml", localNames: ["Cold drink"], rack: "E1", units: [["bottle", 1], ["crate", 24]] },
+const SAMPLE_ITEMS: { name: string; localNames: string[]; category: string; rack: string; units: [string, number][] }[] = [
+  { name: "Vimal pan masala", category: "Pan masala", localNames: ["Vimal"], rack: "A1", units: [["packet", 1], ["strip", 24], ["box", 240]] },
+  { name: "Rajnigandha", category: "Pan masala", localNames: ["RG"], rack: "A1", units: [["packet", 1], ["strip", 12], ["box", 120]] },
+  { name: "Kamla Pasand", category: "Pan masala", localNames: ["Kamla"], rack: "A2", units: [["packet", 1], ["strip", 24]] },
+  { name: "Gold Flake small", category: "Cigarette", localNames: ["GF chhota", "Gold chhota"], rack: "B1", units: [["packet", 1], ["carton", 10]] },
+  { name: "Gold Flake king", category: "Cigarette", localNames: ["GF bada"], rack: "B1", units: [["packet", 1], ["carton", 10]] },
+  { name: "Classic", category: "Cigarette", localNames: [], rack: "B2", units: [["packet", 1], ["carton", 10]] },
+  { name: "Navy Cut", category: "Cigarette", localNames: ["Wills"], rack: "B2", units: [["packet", 1], ["carton", 10]] },
+  { name: "Chaini Khaini", category: "Tobacco", localNames: ["Khaini"], rack: "C1", units: [["packet", 1], ["strip", 12]] },
+  { name: "Baba 120", category: "Tobacco", localNames: ["Baba"], rack: "C1", units: [["dibbi", 1], ["box", 10]] },
+  { name: "Supari", category: "Supari", localNames: [], rack: "C2", units: [["packet", 1], ["ladi", 20]] },
+  { name: "Lighter", category: "Other", localNames: [], rack: "D1", units: [["piece", 1], ["box", 25]] },
+  { name: "Matchbox", category: "Other", localNames: ["Machis"], rack: "D1", units: [["piece", 1], ["bundle", 10]] },
+  { name: "Mint candy", category: "Snacks", localNames: ["Toffee"], rack: "D2", units: [["jar", 1]] },
+  { name: "Cold drink 250 ml", category: "Cold drink", localNames: ["Cold drink"], rack: "E1", units: [["bottle", 1], ["crate", 24]] },
 ];
 
 async function main() {
@@ -46,7 +46,7 @@ async function main() {
   for (const shop of SAMPLE_SHOPS) await db.shop.upsert({ where: { name: shop.name }, create: shop, update: {} });
   if ((await db.item.count()) === 0) {
     for (const [index, item] of SAMPLE_ITEMS.entries()) {
-      await db.item.create({ data: { name: item.name, localNames: item.localNames, rack: item.rack, sortOrder: index, units: { create: item.units.map(([unitName, factor]) => ({ name: unitName, factor })) } } });
+      await db.item.create({ data: { name: item.name, localNames: item.localNames, category: item.category, rack: item.rack, sortOrder: index, units: { create: item.units.map(([unitName, factor]) => ({ name: unitName, factor })) } } });
     }
   }
   console.log(`Sample data: ${SAMPLE_SHOPS.length} shops, ${SAMPLE_ITEMS.length} items.`);

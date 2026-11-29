@@ -4,7 +4,7 @@ import { getDb } from "./db";
 import type { CurrentUser } from "./session";
 
 export type EditorUnit = { id: string; name: string; factor: number };
-export type EditorItem = { id: string; name: string; localNames: string[]; photoUrl: string | null; units: EditorUnit[] };
+export type EditorItem = { id: string; name: string; localNames: string[]; category: string; photoUrl: string | null; units: EditorUnit[] };
 export type EditorLine = { itemId: string; unitId: string; quantity: number };
 export type OrderView = {
   shopId: string;
@@ -13,6 +13,8 @@ export type OrderView = {
   items: EditorItem[];
   lines: EditorLine[];
   lastLines: EditorLine[];
+  /** Delivery date of the order that `lastLines` comes from. */
+  lastForDate: string | null;
   note: string;
   cashRupees: number | null;
   sentAt: string | null;
@@ -28,7 +30,7 @@ export async function getOrderView(shopId: string, forDate: string): Promise<Ord
   const shop = await db.shop.findUnique({ where: { id: shopId }, select: { id: true, name: true } });
   if (!shop) return null;
   const [items, order, lastOrder, close, usage] = await Promise.all([
-    db.item.findMany({ where: { active: true }, select: { id: true, name: true, localNames: true, photoType: true, photoVersion: true, sortOrder: true, units: { select: { id: true, name: true, factor: true }, orderBy: { factor: "asc" } } } }),
+    db.item.findMany({ where: { active: true }, select: { id: true, name: true, localNames: true, category: true, photoType: true, photoVersion: true, sortOrder: true, units: { select: { id: true, name: true, factor: true }, orderBy: { factor: "asc" } } } }),
     db.order.findUnique({ where: { shopId_forDate: { shopId, forDate: toDbDate(forDate) } }, include: { lines: true } }),
     db.order.findFirst({ where: { shopId, forDate: { lt: toDbDate(forDate) } }, orderBy: { forDate: "desc" }, include: { lines: true } }),
     db.dailyClose.findUnique({ where: { shopId_salesDate: { shopId, salesDate: toDbDate(salesDateFor(forDate)) } } }),
@@ -42,9 +44,10 @@ export async function getOrderView(shopId: string, forDate: string): Promise<Ord
     shopId: shop.id,
     shopName: shop.name,
     forDate,
-    items: items.map((item) => ({ id: item.id, name: item.name, localNames: item.localNames, photoUrl: photoUrl(item), units: item.units })),
+    items: items.map((item) => ({ id: item.id, name: item.name, localNames: item.localNames, category: item.category, photoUrl: photoUrl(item), units: item.units })),
     lines: toLines(order?.lines ?? []),
     lastLines: toLines(lastOrder?.lines ?? []),
+    lastForDate: lastOrder ? fromDbDate(lastOrder.forDate) : null,
     note: order?.note ?? "",
     cashRupees: close?.workerCashPaise == null ? null : close.workerCashPaise / 100,
     sentAt: order?.sentAt.toISOString() ?? null,

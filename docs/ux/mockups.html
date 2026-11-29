@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Godown UX mockups</title>
+<style>
+  /* App palette: the same tokens as src/app/globals.css, so the mockups match the real app. */
+  .app {
+    --ink: oklch(24% 0.03 150); --ink-soft: oklch(45% 0.025 150); --paper: oklch(97% 0.012 95);
+    --card: oklch(99.5% 0.005 95); --line: oklch(89% 0.015 95); --leaf: oklch(52% 0.12 150);
+    --leaf-dark: oklch(40% 0.1 150); --leaf-soft: oklch(94% 0.04 150); --amber: oklch(72% 0.14 75);
+    --amber-soft: oklch(95% 0.05 85); --red: oklch(55% 0.18 27); --red-soft: oklch(95% 0.03 27);
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", sans-serif;
+    color: var(--ink);
+  }
+  .board { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  figure { margin: 0; display: grid; gap: 8px; }
+  figcaption { font-size: 13px; line-height: 1.4; color: var(--muted-foreground, #888); }
+  figcaption b { color: var(--foreground, #222); display: block; font-size: 14px; }
+  .phone { background: var(--paper); border: 8px solid #1c1f1d; border-radius: 34px; height: 620px; overflow: hidden; position: relative; display: flex; flex-direction: column; font-size: 14px; }
+  .status { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; padding: 8px 18px 4px; }
+  .scroll { flex: 1; overflow: hidden; padding: 4px 14px 90px; display: grid; align-content: start; gap: 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .muted { color: var(--ink-soft); font-size: 12px; }
+  .h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+  .pill { border-radius: 999px; font-size: 11px; font-weight: 800; padding: 3px 8px; white-space: nowrap; }
+  .pill.good { background: var(--leaf-soft); color: var(--leaf-dark); }
+  .pill.warn { background: var(--amber-soft); color: oklch(42% 0.1 70); }
+  .pill.bad { background: var(--red-soft); color: var(--red); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .dark { background: var(--ink); color: var(--paper); border: 0; }
+  .btn { background: var(--leaf); color: white; border-radius: 12px; font-weight: 800; text-align: center; padding: 13px; font-size: 15px; }
+  .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+  .btn.sm { padding: 7px 11px; font-size: 13px; border-radius: 10px; }
+  .search { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; color: var(--ink-soft); }
+  .chips { display: flex; gap: 6px; overflow: hidden; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+  .chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 700; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile { background: var(--card); border: 2px solid var(--line); border-radius: 14px; overflow: hidden; position: relative; }
+  .tile.on { border-color: var(--leaf); background: var(--leaf-soft); }
+  .ph { height: 62px; display: grid; place-items: center; font-weight: 800; font-size: 20px; color: rgba(0,0,0,.45); }
+  .badge { position: absolute; top: 6px; right: 6px; background: var(--leaf); color: white; border-radius: 999px; min-width: 26px; height: 26px; display: grid; place-items: center; font-weight: 800; font-size: 13px; box-shadow: 0 0 0 3px var(--card); }
+  .tname { font-weight: 800; font-size: 13px; padding: 6px 8px 0; line-height: 1.15; }
+  .talias { font-size: 11px; color: var(--ink-soft); padding: 0 8px; }
+  .seg { display: flex; margin: 6px 8px 0; background: var(--paper); border-radius: 8px; padding: 2px; }
+  .seg span { flex: 1; text-align: center; font-size: 11px; padding: 4px 0; border-radius: 6px; }
+  .seg span.on { background: var(--ink); color: var(--paper); font-weight: 700; }
+  .step { display: grid; grid-template-columns: 34px 1fr 34px; gap: 4px; padding: 6px 8px 8px; align-items: center; }
+  .step b { background: var(--ink); color: var(--paper); border-radius: 9px; height: 34px; display: grid; place-items: center; font-size: 18px; }
+  .step b.off { opacity: .25; }
+  .step i { font-style: normal; text-align: center; font-weight: 800; font-size: 17px; }
+  .bar { position: absolute; left: 10px; right: 10px; bottom: 12px; background: var(--ink); color: var(--paper); border-radius: 16px; padding: 10px 10px 10px 14px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .bar .go { background: var(--leaf); border-radius: 11px; padding: 10px 12px; font-weight: 800; font-size: 13px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); margin-right: 4px; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .key { background: var(--card); border: 1px solid var(--line); border-radius: 14px; height: 54px; display: grid; place-items: center; font-size: 22px; font-weight: 700; }
+  .pins { display: flex; justify-content: center; gap: 14px; margin: 8px 0; }
+  .pins span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink); }
+  .pins span.f { background: var(--ink); }
+  .list { display: grid; }
+  .li { display: flex; justify-content: space-between; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .li:first-child { border-top: 0; }
+  .li b { white-space: nowrap; }
+  .progress { height: 8px; border-radius: 99px; background: rgba(255,255,255,.18); overflow: hidden; }
+  .progress.light { background: var(--line); }
+  .progress > div { height: 100%; background: var(--leaf); border-radius: 99px; }
+  .big { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
+  .cash { border: 2px solid var(--leaf); border-radius: 14px; padding: 10px 12px; font-size: 26px; font-weight: 800; background: var(--card); }
+  .check { width: 76px; height: 76px; border-radius: 50%; background: var(--leaf); color: white; display: grid; place-items: center; font-size: 40px; font-weight: 800; margin: 18px auto 6px; }
+  .shop { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+  .shop .name { font-weight: 800; }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 4px 12px; font-size: 11px; text-align: center; color: var(--ink-soft); }
+  .tabbar .on { color: var(--ink); font-weight: 800; }
+  .tabbar i { display: block; width: 22px; height: 4px; border-radius: 4px; margin: 0 auto 6px; background: transparent; }
+  .tabbar .on i { background: var(--leaf); }
+  .rack { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); padding-top: 4px; }
+  .pick { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--ink); display: grid; place-items: center; font-size: 15px; font-weight: 800; }
+  .box.done { background: var(--leaf); border-color: var(--leaf); color: white; }
+  .pick.done .pname, .pick.done .pq { text-decoration: line-through; opacity: .45; }
+  .pname { font-weight: 800; font-size: 14px; }
+  .pshops { font-size: 11px; color: var(--ink-soft); }
+  .pq { font-weight: 800; font-size: 15px; text-align: right; }
+</style>
+</head>
+<body>
+<div class="board app">
+
+  <!-- 1. Login -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>10:38</span><span>4G ▮▮▮</span></div>
+      <div class="scroll" style="padding-bottom:14px">
+        <div class="row"><span class="muted">Godown</span><span class="chip">हिंदी</span></div>
+        <div style="text-align:center;margin-top:18px">
+          <div style="width:58px;height:58px;border-radius:50%;background:var(--leaf-soft);color:var(--leaf-dark);display:grid;place-items:center;font-weight:800;font-size:22px;margin:0 auto">R</div>
+          <p class="h1" style="margin-top:10px">Ravi · Shop 1</p>
+          <p class="muted" style="margin:4px 0 0">Not you? Change phone</p>
+        </div>
+        <p style="text-align:center;font-weight:700;margin:14px 0 0">Enter your PIN</p>
+        <div class="pins"><span class="f"></span><span class="f"></span><span></span><span></span></div>
+        <div class="keypad">
+          <div class="key">1</div><div class="key">2</div><div class="key">3</div>
+          <div class="key">4</div><div class="key">5</div><div class="key">6</div>
+          <div class="key">7</div><div class="key">8</div><div class="key">9</div>
+          <div class="key" style="border:0;background:none"></div><div class="key">0</div><div class="key" style="font-size:16px">⌫</div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>1 · Login</b>The phone remembers who logs in, so a worker types only the PIN. The keypad keys are 54 px high. The app logs in by itself after the last digit.</figcaption>
+  </figure>
+
+  <!-- 2. Worker order -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>22:41</span><span>4G ▮▮▯</span></div>
+      <div class="scroll">
+        <div class="row"><div><p class="h1">Order for Tue 2 Dec</p><span class="muted">Shop 1 · Ravi</span></div><span class="pill warn">Packing 6 AM</span></div>
+        <div class="card row" style="background:var(--leaf-soft);border-color:transparent"><div><b>Same as Monday?</b><div class="muted">18 items</div></div><span class="btn sm">Copy</span></div>
+        <div class="search">Search: Vimal, RG, विमल…</div>
+        <div class="chips"><span class="chip on">All 42</span><span class="chip">Pan masala 9</span><span class="chip">Cigarette 12</span><span class="chip">Tobacco 8</span></div>
+        <div class="grid">
+          <div class="tile on"><div class="ph" style="background:#f3d27a">VI</div><span class="badge">2</span><div class="tname">Vimal pan masala</div><div class="talias">Vimal</div><div class="seg"><span>pkt</span><span>strip</span><span class="on">box</span></div><div class="step"><b>−</b><i>2</i><b>+</b></div></div>
+          <div class="tile"><div class="ph" style="background:#b9d7f0">RG</div><div class="tname">Rajnigandha</div><div class="talias">RG</div><div class="seg"><span>pkt</span><span class="on">strip</span><span>box</span></div><div class="step"><b class="off">−</b><i style="color:var(--ink-soft)">0</i><b>+</b></div></div>
+          <div class="tile on"><div class="ph" style="background:#f1b9a6">GF</div><span class="badge">5</span><div class="tname">Gold Flake small</div><div class="talias">GF chhota</div><div class="seg"><span>pkt</span><span class="on">carton</span></div><div class="step"><b>−</b><i>5</i><b>+</b></div></div>
+          <div class="tile"><div class="ph" style="background:#cfe5c4">CL</div><div class="tname">Classic</div><div class="talias">&nbsp;</div><div class="seg"><span>pkt</span><span class="on">carton</span></div><div class="step"><b class="off">−</b><i style="color:var(--ink-soft)">0</i><b>+</b></div></div>
+        </div>
+      </div>
+      <div class="bar"><div><b>7 items</b><div style="font-size:11px;opacity:.75"><span class="dot"></span>Not sent</div></div><span class="go">Check & send →</span></div>
+    </div>
+    <figcaption><b>2 · Order screen (worker)</b>"Copy" fills in the usual order with one tap. Category chips cut 100 items to about 10. Ordered tiles turn green and get a number badge. The dark bar always shows what is not sent yet.</figcaption>
+  </figure>
+
+  <!-- 3. Review and send -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>22:44</span><span>4G ▮▮▯</span></div>
+      <div class="scroll">
+        <div class="row"><span class="muted">← Items</span><span class="muted">Step 2 of 2</span></div>
+        <p class="h1">Check and send</p>
+        <div class="card list">
+          <div class="li"><span>Vimal pan masala</span><b>2 box</b></div>
+          <div class="li"><span>Gold Flake small</span><b>5 carton</b></div>
+          <div class="li"><span>Classic</span><b>3 carton · 4 pkt</b></div>
+          <div class="li"><span class="muted">+ 4 more items</span><b class="muted">Show</b></div>
+        </div>
+        <div><b>Today's cash (counted)</b><div class="muted" style="margin:2px 0 6px">Cash only. Do not add UPI.</div><div class="cash">₹ 4,250</div></div>
+        <div class="search" style="min-height:44px">Note for the godown (optional)</div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:14px" class="btn">Send order</div>
+    </div>
+    <figcaption><b>3 · Check and send</b>Only 2 steps. The cash field is large and green, because it is the one thing the worker must type. The send button sits where the thumb is.</figcaption>
+  </figure>
+
+  <!-- 4. Sent -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>22:44</span><span>4G ▮▮▯</span></div>
+      <div class="scroll" style="text-align:center">
+        <div class="check">✓</div>
+        <p class="h1">Order sent</p>
+        <p class="muted" style="margin:0">10:44 pm · the godown has it</p>
+        <div class="card" style="text-align:left;margin-top:8px">
+          <div class="li"><span>Items</span><b>7</b></div>
+          <div class="li"><span>Cash</span><b>₹4,250</b></div>
+          <div class="li"><span>Delivery</span><b>Tue 2 Dec, morning</b></div>
+        </div>
+        <p class="muted">You can change it until packing starts at 6 AM.</p>
+        <div class="btn ghost">Change order</div>
+        <div class="card" style="background:var(--amber-soft);border-color:transparent;text-align:left;font-size:12px">If there is no network: <b>"Saved on phone. Sends by itself."</b> Same screen, amber in place of green.</div>
+      </div>
+    </div>
+    <figcaption><b>4 · Sent</b>A clear end to the task. The worker sees that the godown has the order, so there is no need to call and check.</figcaption>
+  </figure>
+
+  <!-- 5. Owner Today -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>05:52</span><span>4G ▮▮▮</span></div>
+      <div class="scroll">
+        <div class="row"><div><span class="muted">Good morning</span><p class="h1">Orders for Tue 2 Dec</p></div></div>
+        <div class="card dark" style="display:grid;gap:8px">
+          <div class="row"><b>4 of 5 shops sent</b><span style="opacity:.75;font-size:12px">Cash ₹18,450</span></div>
+          <div class="progress"><div style="width:80%"></div></div>
+        </div>
+        <div class="card shop" style="border-color:var(--red)"><span class="name">Shop 3</span><span class="btn sm" style="background:var(--red)">Call</span><span class="pill bad" style="justify-self:start">Not sent</span></div>
+        <div class="card shop"><span class="name">Shop 1</span><b>₹4,250</b><span class="muted">Sent 10:44 pm · 7 items</span><span class="muted">"Need early"</span></div>
+        <div class="card shop"><span class="name">Shop 2</span><b>₹3,900</b><span class="muted">Sent 11:02 pm · 12 items</span></div>
+        <div class="card shop"><span class="name">Kirana</span><b>₹6,300</b><span class="muted">Sent 11:30 pm · 9 items</span></div>
+      </div>
+      <div style="position:absolute;left:14px;right:14px;bottom:64px" class="btn">Start packing → Pick list</div>
+      <div class="tabbar"><span class="on"><i></i>Today</span><span><i></i>Pick</span><span><i></i>Items</span><span><i></i>More</span></div>
+    </div>
+    <figcaption><b>5 · Today (owner)</b>Shops that did not send come first, in red, with a Call button. One progress bar answers "can I start?". One green button starts packing and opens the pick list.</figcaption>
+  </figure>
+
+  <!-- 6. Pick list -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>06:10</span><span>4G ▮▮▮</span></div>
+      <div class="scroll">
+        <div class="row"><p class="h1">Pick list</p><span class="chip">By shop</span></div>
+        <div style="display:grid;gap:6px"><div class="row"><b>12 of 31 picked</b><span class="muted">Tue 2 Dec</span></div><div class="progress light"><div style="width:39%"></div></div></div>
+        <div class="rack">Rack A1</div>
+        <div class="pick done"><span class="box done">✓</span><div><div class="pname">Vimal pan masala</div><div class="pshops">S1 2 box · S2 1 box · K 3 box</div></div><span class="pq">6 box</span></div>
+        <div class="pick"><span class="box"></span><div><div class="pname">Rajnigandha</div><div class="pshops">S2 4 strip · S4 1 box</div></div><span class="pq">1 box<br>4 strip</span></div>
+        <div class="rack">Rack B1</div>
+        <div class="pick"><span class="box"></span><div><div class="pname">Gold Flake small</div><div class="pshops">S1 5 · S2 3 · S3 2 · K 4</div></div><span class="pq">14 carton</span></div>
+        <div class="pick"><span class="box"></span><div><div class="pname">Gold Flake king</div><div class="pshops">S4 2 carton</div></div><span class="pq">2 carton</span></div>
+      </div>
+      <div class="tabbar"><span><i></i>Today</span><span class="on"><i></i>Pick</span><span><i></i>Items</span><span><i></i>More</span></div>
+    </div>
+    <figcaption><b>6 · Pick list (owner)</b>A checklist, sorted by rack, so you walk the godown one time. Each tap ticks an item. The bar shows how much is left.</figcaption>
+  </figure>
+
+</div>
+</body>
+</html>

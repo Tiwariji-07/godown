@@ -19,6 +19,8 @@ enum ShopKind {
 model Shop {
   id        String       @id @default(cuid())
   name      String       @unique
+  /// Short code for the pick list, for example "S1" or "K". Empty means the app makes one from the name.
+  code      String       @default("")
   kind      ShopKind     @default(PAAN)
   sortOrder Int          @default(0)
   active    Boolean      @default(true)
@@ -64,6 +66,8 @@ model Item {
   /// Other names that workers write for this item.
   localNames   String[]
   rack         String      @default("")
+  /// For example "Pan masala" or "Cigarette". Workers filter the order screen by it.
+  category     String      @default("")
   sortOrder    Int         @default(0)
   active       Boolean     @default(true)
   photo        Bytes?

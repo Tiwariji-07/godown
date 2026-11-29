@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { lockOrders } from "@/app/actions";
+import { lockOrders, startPacking } from "@/app/actions";
 import { addDays, deliveryDateFor, formatDay, formatTime, isDateString, salesDateFor, toDbDate } from "@/lib/dates";
+import { fill } from "@/lib/i18n";
 import { formatRupees } from "@/lib/money";
 import { getDb } from "@/server/db";
 import { getDict } from "@/server/lang";
@@ -13,57 +14,109 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const { lang, t } = await getDict();
   const db = getDb();
   const [shops, orders, closes] = await Promise.all([
-    db.shop.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    db.shop.findMany({
+      where: { active: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, users: { where: { role: "WORKER", active: true }, select: { phone: true }, take: 1 } },
+    }),
     db.order.findMany({ where: { forDate: toDbDate(date) }, select: { shopId: true, sentAt: true, lockedAt: true, note: true, _count: { select: { lines: true } } } }),
     db.dailyClose.findMany({ where: { salesDate: toDbDate(salesDateFor(date)) } }),
   ]);
   const orderByShop = new Map(orders.map((order) => [order.shopId, order]));
   const cashByShop = new Map(closes.map((close) => [close.shopId, close.workerCashPaise]));
   const packing = orders.some((order) => order.lockedAt);
+  const sentCount = shops.filter((shop) => orderByShop.has(shop.id)).length;
+  const cashTotal = shops.reduce((sum, shop) => sum + (cashByShop.get(shop.id) ?? 0), 0);
+
+  // Shops that did not send come first, so a missing order cannot hide in the middle of the list.
+  const sorted = [...shops].sort((a, b) => {
+    const orderA = orderByShop.get(a.id);
+    const orderB = orderByShop.get(b.id);
+    if (!orderA !== !orderB) return orderA ? 1 : -1;
+    return (orderA?.sentAt.getTime() ?? 0) - (orderB?.sentAt.getTime() ?? 0);
+  });
 
   return (
-    <div className="stack">
+    <div className="stack today">
       <div className="page-head">
         <h1>
           {t.today.title} {formatDay(date, lang)}
         </h1>
-        <div className="row">
-          <Link className="btn secondary small" href={`/owner?date=${addDays(date, -1)}`}>← {t.today.prev}</Link>
-          <Link className="btn secondary small" href={`/owner?date=${addDays(date, 1)}`}>{t.today.next} →</Link>
+        <div className="row date-nav">
+          <Link className="btn secondary small" href={`/owner?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
+          <Link className="btn secondary small" href={`/owner?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
         </div>
       </div>
 
-      {shops.length === 0 && <p className="notice warn">{t.today.noShops}</p>}
+      {shops.length === 0 ? (
+        <p className="notice warn">{t.today.noShops}</p>
+      ) : (
+        <div className="card dark progress-card">
+          <div className="row">
+            <strong>{fill(t.today.progress, { sent: sentCount, total: shops.length })}</strong>
+            <span>
+              {t.today.cash} {formatRupees(cashTotal)}
+            </span>
+          </div>
+          <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={shops.length} aria-valuenow={sentCount}>
+            <div style={{ width: `${(sentCount / shops.length) * 100}%` }} />
+          </div>
+        </div>
+      )}
+
       <div className="shop-list">
-        {shops.map((shop) => {
+        {sorted.map((shop) => {
           const order = orderByShop.get(shop.id);
           const cash = cashByShop.get(shop.id);
-          return (
-            <Link key={shop.id} href={`/owner/orders/${shop.id}?date=${date}`} className="card" style={{ textDecoration: "none" }}>
-              <div className="row">
-                <h2>{shop.name}</h2>
-                {order?.lockedAt ? <span className="pill muted">{t.today.packing}</span> : order ? <span className="pill good">{t.today.sent} {formatTime(order.sentAt, lang)}</span> : <span className="pill warn">{t.today.notSent}</span>}
+          const phone = shop.users[0]?.phone;
+          if (!order) {
+            return (
+              <div key={shop.id} className="card shop-card missing">
+                <div className="row">
+                  <Link href={`/owner/orders/${shop.id}?date=${date}`} className="shop-name">{shop.name}</Link>
+                  {phone ? <a className="btn danger-solid small" href={`tel:+91${phone}`}>{t.today.call}</a> : <span className="muted">{t.today.noWorker}</span>}
+                </div>
+                <span className="pill bad">{t.today.notSent}</span>
               </div>
-              <p className="muted" style={{ margin: "8px 0 0" }}>
-                {order ? `${order._count.lines} ${t.today.lines}` : "—"} · {t.today.cash} {cash == null ? "—" : formatRupees(cash)}
-              </p>
-              {order?.note && <p style={{ margin: "6px 0 0" }}>“{order.note}”</p>}
+            );
+          }
+          return (
+            <Link key={shop.id} href={`/owner/orders/${shop.id}?date=${date}`} className="card shop-card">
+              <div className="row">
+                <span className="shop-name">{shop.name}</span>
+                <strong className="money">{cash == null ? "—" : formatRupees(cash)}</strong>
+              </div>
+              <div className="row muted">
+                <span>
+                  {order.lockedAt ? t.today.packing : t.today.sent} {formatTime(order.sentAt, lang)} · {order._count.lines} {order._count.lines === 1 ? t.order.item : t.order.items}
+                </span>
+              </div>
+              {order.note && <p className="shop-note">“{order.note}”</p>}
             </Link>
           );
         })}
       </div>
 
-      <div className="card stack">
-        <div className="row">
-          <Link className="btn" href={`/owner/pick?date=${date}`}>{t.nav.pick} →</Link>
-          <form action={lockOrders}>
-            <input type="hidden" name="date" value={date} />
-            <input type="hidden" name="locked" value={packing ? "false" : "true"} />
-            <button className={packing ? "btn secondary" : "btn secondary"} disabled={orders.length === 0}>{packing ? t.today.reopen : t.today.startPacking}</button>
-          </form>
+      {orders.length > 0 && (
+        <div className="bottom-action owner">
+          {packing ? (
+            <div className="stack" style={{ gap: 8 }}>
+              <Link className="btn block big" href={`/owner/pick?date=${date}`}>{t.today.openPick} →</Link>
+              <form action={lockOrders}>
+                <input type="hidden" name="date" value={date} />
+                <input type="hidden" name="locked" value="false" />
+                <button className="link-button block">{t.today.reopen}</button>
+              </form>
+            </div>
+          ) : (
+            <form action={startPacking}>
+              <input type="hidden" name="date" value={date} />
+              <button className="btn block big">{t.today.startAndPick}</button>
+              <p className="muted center">{t.today.lockHint}</p>
+            </form>
+          )}
         </div>
-        <p className="muted" style={{ margin: 0 }}>{t.today.lockHint}</p>
-      </div>
+      )}
     </div>
   );
 }
