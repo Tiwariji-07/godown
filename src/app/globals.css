@@ -237,3 +237,5 @@ details > summary { cursor: pointer; font-weight: 700; min-height: 44px; padding
   .pack-shop { break-before: page; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } button:active, .btn:active { transform: none !important; } }
+.shop-card.packed { opacity: 0.6; }
+.pick-progress strong { font-size: 18px; }
