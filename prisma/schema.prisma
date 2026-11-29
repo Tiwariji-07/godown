@@ -30,6 +30,9 @@ model Shop {
   closes    DailyClose[]
   accounts  Account[]
   money     MoneyEntry[]
+  bills     Purchase[]
+  customers Customer[]
+  khata     KhataEntry[]
 }
 
 model User {
@@ -52,6 +55,8 @@ model User {
   stockMoves   StockMove[]
   stockCounts  StockCount[]
   moneyEntries MoneyEntry[]
+  sales        Sale[]
+  khataEntries KhataEntry[]
 }
 
 model Session {
@@ -79,14 +84,20 @@ model Item {
   photo        Bytes?
   photoType    String?
   photoVersion Int         @default(0)
-  /// Cost of one base unit in paise, from the last purchase. Used for profit.
+  /// Cost of one base unit in paise, rounded, for display. `avgCost` is the exact value.
   costPaise    Int?
+  /// Weighted average cost of one base unit in paise, with decimals.
+  avgCost      Float?
+  /// Buy more when the stock (in base units) is below this.
+  reorderBase  Int?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   units         ItemUnit[]
   orderLines    OrderLine[]
   purchaseLines PurchaseLine[]
   stockMoves    StockMove[]
+  saleLines     SaleLine[]
+  buyerPrices   BuyerPrice[]
 }
 
 /// A unit of an item. The base unit has factor 1. Other units hold `factor` base units.
@@ -98,6 +109,8 @@ model ItemUnit {
   factor        Int
   orderLines    OrderLine[]
   purchaseLines PurchaseLine[]
+  saleLines     SaleLine[]
+  buyerPrices   BuyerPrice[]
 
   @@unique([itemId, name])
 }
@@ -134,7 +147,11 @@ model OrderLine {
   unit         ItemUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
   quantity     Int
   /// quantity × unit factor when the order was saved. A later factor change does not change it.
-  baseQuantity Int
+  baseQuantity   Int
+  /// Packed quantity in the line's unit. Null: not packed yet. It can differ from `quantity`.
+  packedQuantity Int?
+  /// Goes up with each packing change, so a change from an old screen is refused.
+  packedVersion  Int      @default(0)
 
   @@unique([orderId, itemId, unitId])
 }
@@ -173,22 +190,41 @@ model AuditLog {
 }
 
 model Supplier {
-  id        String     @id @default(cuid())
-  name      String     @unique
-  phone     String     @default("")
-  createdAt DateTime   @default(now())
+  id        String       @id @default(cuid())
+  name      String       @unique
+  phone     String       @default("")
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
   purchases Purchase[]
+  payments  MoneyEntry[]
 }
 
-/// A wholesale or distributor bill. Its lines add stock to the godown.
+enum PurchaseKind {
+  /// Goods for the godown: has lines, and the stock goes up.
+  GODOWN
+  /// A distributor bill for one shop (kirana): an amount only, no godown stock.
+  SHOP_BILL
+  /// An amount that was due to the supplier before the app started.
+  OPENING
+}
+
+/// A wholesale or distributor bill. Godown bills add stock.
 model Purchase {
   id          String         @id @default(cuid())
+  kind        PurchaseKind   @default(GODOWN)
   supplierId  String
   supplier    Supplier       @relation(fields: [supplierId], references: [id])
+  /// The shop of a SHOP_BILL.
+  shopId      String?
+  shop        Shop?          @relation(fields: [shopId], references: [id])
+  billNumber  String         @default("")
   billDate    DateTime       @db.Date
   totalPaise  Int
-  /// Paid at the time of the purchase. The rest is due to the supplier.
+  /// Old cached value. Paid amounts now come from PaymentAllocation.
   paidPaise   Int            @default(0)
+  /// Set by the phone, so a repeated send cannot save the bill two times.
+  requestId   String?        @unique
+  reversedAt  DateTime?
   note        String         @default("")
   photo       Bytes?
   photoType   String?
@@ -198,8 +234,10 @@ model Purchase {
   lines       PurchaseLine[]
   stockMoves  StockMove[]
   money       MoneyEntry[]
+  allocations PaymentAllocation[]
 
   @@index([billDate])
+  @@index([supplierId])
 }
 
 model PurchaseLine {
@@ -214,12 +252,15 @@ model PurchaseLine {
   baseQuantity   Int
   unitPricePaise Int
   totalPaise     Int
+  /// The average cost before this purchase, so a reversal can put it back.
+  prevAvgCost    Float?
 }
 
 enum StockMoveKind {
   PURCHASE
   DELIVERY
   COUNT
+  SALE
 }
 
 /// Stock of an item = the sum of its moves, in base units. In is positive, out is negative.
@@ -236,6 +277,14 @@ model StockMove {
   purchase      Purchase?     @relation(fields: [purchaseId], references: [id])
   orderId       String?
   order         Order?        @relation(fields: [orderId], references: [id])
+  saleId        String?
+  sale          Sale?         @relation(fields: [saleId], references: [id])
+  /// Value of the goods moved, in paise, with the same sign as the quantity. Null: cost not known.
+  costTotalPaise Int?
+  /// A correcting move points to the move it cancels.
+  reversesId    String?       @unique
+  reverses      StockMove?    @relation("stockReverse", fields: [reversesId], references: [id])
+  reversedBy    StockMove?    @relation("stockReverse")
   stockCountId  String?
   stockCount    StockCount?   @relation(fields: [stockCountId], references: [id])
   createdById   String
@@ -251,6 +300,7 @@ model StockCount {
   createdById String
   createdBy   User        @relation(fields: [createdById], references: [id])
   at          DateTime    @default(now())
+  reversedAt  DateTime?
   moves       StockMove[]
 }
 
@@ -277,8 +327,12 @@ enum MoneyKind {
   UPI_SALE
   EXPENSE
   SUPPLIER_PAYMENT
+  BUYER_PAYMENT
   TRANSFER
+  /// Other income (money in that is not a shop sale).
   OTHER
+  /// The balance of an account on the day the app started. Not income.
+  OPENING
 }
 
 /// The one ledger for all money. Money in is positive, money out is negative.
@@ -296,6 +350,11 @@ model MoneyEntry {
   note          String      @default("")
   purchaseId    String?
   purchase      Purchase?   @relation(fields: [purchaseId], references: [id])
+  supplierId    String?
+  supplier      Supplier?   @relation(fields: [supplierId], references: [id])
+  buyerId       String?
+  buyer         Buyer?      @relation(fields: [buyerId], references: [id])
+  requestId     String?     @unique
   closeId       String?
   close         DailyClose? @relation(fields: [closeId], references: [id])
   /// Both sides of one transfer have the same group.
@@ -307,8 +366,165 @@ model MoneyEntry {
   createdBy     User        @relation(fields: [createdById], references: [id])
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+  allocations     PaymentAllocation[]
+  saleAllocations SaleAllocation[]
 
+  /// One cash entry and one UPI entry for each daily close.
+  @@unique([closeId, kind])
   @@index([accountId])
   @@index([date])
-  @@index([closeId])
+  @@index([supplierId])
+  @@index([buyerId])
+}
+
+/// Which bills a supplier payment paid. Released when the payment or the bill is reversed.
+model PaymentAllocation {
+  id          String     @id @default(cuid())
+  entryId     String
+  entry       MoneyEntry @relation(fields: [entryId], references: [id])
+  purchaseId  String
+  purchase    Purchase   @relation(fields: [purchaseId], references: [id])
+  amountPaise Int
+  releasedAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@index([purchaseId])
+  @@index([entryId])
+}
+
+/// An outside buyer (a relative's or friend's shop), priced at a margin over cost.
+model Buyer {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  phone     String       @default("")
+  /// Margin over cost in basis points: 800 = 8%.
+  marginBps Int          @default(800)
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  prices    BuyerPrice[]
+  sales     Sale[]
+  payments  MoneyEntry[]
+}
+
+/// A fixed price for one item and unit for one buyer. It replaces the margin.
+model BuyerPrice {
+  id         String   @id @default(cuid())
+  buyerId    String
+  buyer      Buyer    @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  itemId     String
+  item       Item     @relation(fields: [itemId], references: [id])
+  unitId     String
+  unit       ItemUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  pricePaise Int
+
+  @@unique([buyerId, itemId, unitId])
+}
+
+enum SaleKind {
+  SALE
+  /// An amount the buyer owed before the app started.
+  OPENING
+}
+
+/// Goods sold to an outside buyer. The goods leave godown stock; the price is kept as sold.
+model Sale {
+  id          String           @id @default(cuid())
+  kind        SaleKind         @default(SALE)
+  buyerId     String
+  buyer       Buyer            @relation(fields: [buyerId], references: [id])
+  saleDate    DateTime         @db.Date
+  totalPaise  Int
+  note        String           @default("")
+  requestId   String?          @unique
+  reversedAt  DateTime?
+  createdById String
+  createdBy   User             @relation(fields: [createdById], references: [id])
+  createdAt   DateTime         @default(now())
+  lines       SaleLine[]
+  stockMoves  StockMove[]
+  allocations SaleAllocation[]
+
+  @@index([buyerId])
+  @@index([saleDate])
+}
+
+model SaleLine {
+  id             String   @id @default(cuid())
+  saleId         String
+  sale           Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  itemId         String
+  item           Item     @relation(fields: [itemId], references: [id])
+  unitId         String
+  unit           ItemUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  quantity       Int
+  baseQuantity   Int
+  unitPricePaise Int
+  totalPaise     Int
+}
+
+/// Which sales a buyer payment paid.
+model SaleAllocation {
+  id          String     @id @default(cuid())
+  entryId     String
+  entry       MoneyEntry @relation(fields: [entryId], references: [id])
+  saleId      String
+  sale        Sale       @relation(fields: [saleId], references: [id])
+  amountPaise Int
+  releasedAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@index([saleId])
+  @@index([entryId])
+}
+
+/// A customer of one shop who buys on credit (khata).
+model Customer {
+  id        String       @id @default(cuid())
+  shopId    String
+  shop      Shop         @relation(fields: [shopId], references: [id])
+  name      String
+  phone     String       @default("")
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  entries   KhataEntry[]
+
+  @@unique([shopId, name])
+}
+
+enum KhataKind {
+  /// Goods given on credit: a sale with no money yet.
+  CREDIT
+  /// Money paid back. It is already in the shop's cash or UPI, so it is not a money entry.
+  REPAYMENT
+  /// An amount the customer owed before the app started. Not a sale.
+  OPENING
+}
+
+enum PayMode {
+  CASH
+  UPI
+}
+
+model KhataEntry {
+  id          String      @id @default(cuid())
+  customerId  String
+  customer    Customer    @relation(fields: [customerId], references: [id])
+  shopId      String
+  shop        Shop        @relation(fields: [shopId], references: [id])
+  salesDate   DateTime    @db.Date
+  kind        KhataKind
+  /// Always positive. CREDIT and OPENING add to what the customer owes; REPAYMENT takes away.
+  amountPaise Int
+  mode        PayMode?
+  note        String      @default("")
+  requestId   String?     @unique
+  reversesId  String?     @unique
+  reverses    KhataEntry? @relation("khataReverse", fields: [reversesId], references: [id])
+  reversedBy  KhataEntry? @relation("khataReverse")
+  createdById String
+  createdBy   User        @relation(fields: [createdById], references: [id])
+  createdAt   DateTime    @default(now())
+
+  @@index([customerId])
+  @@index([shopId, salesDate])
 }

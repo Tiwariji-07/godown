@@ -66,7 +66,7 @@ export const orderInput = z.object({
 export type OrderInput = z.infer<typeof orderInput>;
 
 export class OrderError extends Error {
-  constructor(public code: "forbidden" | "locked" | "bad_date" | "bad_line" | "empty", message: string) {
+  constructor(public code: "forbidden" | "locked" | "bad_date" | "bad_line" | "empty" | "delivered", message: string) {
     super(message);
   }
 }
@@ -108,14 +108,24 @@ export async function saveOrder(user: CurrentUser, input: OrderInput, now = new 
     // Packing is for the whole day. A shop that did not send before packing started must call the godown.
     const packing = (await tx.order.count({ where: { forDate, lockedAt: { not: null } } })) > 0;
     if (packing && user.role === "WORKER") throw new OrderError("locked", "Packing has started.");
+    const delivered = await tx.order.count({ where: { shopId: input.shopId, forDate, deliveredAt: { not: null } } });
+    if (delivered > 0) throw new OrderError("delivered", "The order is delivered.");
 
     const order = await tx.order.upsert({
       where: { shopId_forDate: { shopId: input.shopId, forDate } },
       create: { shopId: input.shopId, forDate, note: input.note.trim(), sentById: user.id },
       update: { note: input.note.trim(), ...(user.role === "WORKER" ? { sentById: user.id, sentAt: now } : {}) },
     });
-    await tx.orderLine.deleteMany({ where: { orderId: order.id } });
-    if (merged.size) await tx.orderLine.createMany({ data: [...merged.values()].map((line) => ({ ...line, orderId: order.id })) });
+    // Keep the IDs of lines that stay, so packing progress is not lost. A changed quantity must be packed again.
+    const current = await tx.orderLine.findMany({ where: { orderId: order.id } });
+    const byKey = new Map(current.map((line) => [`${line.itemId}:${line.unitId}`, line]));
+    for (const [key, line] of merged) {
+      const old = byKey.get(key);
+      if (!old) await tx.orderLine.create({ data: { ...line, orderId: order.id } });
+      else if (old.quantity !== line.quantity) await tx.orderLine.update({ where: { id: old.id }, data: { quantity: line.quantity, baseQuantity: line.baseQuantity, packedQuantity: null, packedVersion: { increment: 1 } } });
+    }
+    const removed = current.filter((line) => !merged.has(`${line.itemId}:${line.unitId}`));
+    if (removed.length) await tx.orderLine.deleteMany({ where: { id: { in: removed.map((line) => line.id) } } });
 
     const close = await tx.dailyClose.findUnique({ where: { shopId_salesDate: { shopId: input.shopId, salesDate } } });
     const oldCash = close?.workerCashPaise ?? null;

@@ -23,15 +23,20 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
   const total = accounts.reduce((sum, account) => sum + account.balancePaise, 0);
   const label = (entry: (typeof entries)[number]) => {
     if (entry.kind === "EXPENSE") return `${m.kinds.EXPENSE}: ${m.categories[entry.category as keyof typeof m.categories] ?? entry.category}`;
-    if (entry.kind === "SUPPLIER_PAYMENT") return `${m.kinds.SUPPLIER_PAYMENT}: ${entry.category}`;
+    if (entry.kind === "SUPPLIER_PAYMENT" || entry.kind === "BUYER_PAYMENT") return `${m.kinds[entry.kind]}: ${entry.category}`;
     return m.kinds[entry.kind];
   };
 
   return (
     <div className="stack">
-      <h1>{m.title}</h1>
+      <div className="page-head">
+        <h1>{m.title}</h1>
+        <Link prefetch={false} className="btn secondary small" href="/owner/reports">{m.reports} →</Link>
+      </div>
       {saved === "expense" && <p className="notice">{m.savedExpense}</p>}
       {saved === "transfer" && <p className="notice">{m.savedTransfer}</p>}
+      {saved === "income" && <p className="notice">{m.savedIncome}</p>}
+      {saved === "import" && <p className="notice">{m.savedImport}</p>}
 
       <div className="card dark balance-card">
         <span>{m.total}</span>
@@ -48,9 +53,12 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
 
       <Link prefetch={false} className="btn block big" href="/owner/money/close">{m.closeDay} →</Link>
       <div className="action-grid">
-        <Link prefetch={false} className="btn secondary" href="/owner/money/expense">+ {m.expense}</Link>
+        <Link prefetch={false} className="btn secondary" href="/owner/money/expense">− {m.expense}</Link>
+        <Link prefetch={false} className="btn secondary" href="/owner/money/income">+ {m.income}</Link>
         <Link prefetch={false} className="btn secondary" href="/owner/money/transfer">⇄ {m.transfer}</Link>
+        <Link prefetch={false} className="btn secondary" href="/owner/money/dues">{m.dues}</Link>
         <Link prefetch={false} className="btn secondary" href="/owner/money/accounts">{m.accounts}</Link>
+        <Link prefetch={false} className="btn secondary" href="/owner/money/import">{m.importUpi}</Link>
       </div>
 
       <section className="card list-card">

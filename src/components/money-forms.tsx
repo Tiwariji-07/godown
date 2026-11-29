@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { addAccountAction, addExpenseAction, addTransferAction, reverseEntryAction, saveCloseAction, type FormState } from "@/app/actions";
+import { addAccountAction, addExpenseAction, addIncomeAction, addTransferAction, editAccountAction, editSupplierAction, openingBalanceAction, reverseEntryAction, saveCloseAction, type FormState } from "@/app/actions";
 import type { Dict } from "@/lib/i18n";
 import { formatMoney, priceToPaise } from "@/lib/money";
+import { useStampedAction } from "./use-stamped-action";
 
 type Option = { id: string; name: string };
 
-function Result({ state, saved }: { state: FormState; saved?: string }) {
+export function Result({ state, saved }: { state: FormState; saved?: string }) {
   if (state?.error) return <p className="notice error" role="alert">{state.error}</p>;
   if (state?.ok && saved) return <p className="notice">{saved}</p>;
   return null;
@@ -80,7 +81,7 @@ export function CloseShopForm({ t, savedLabel, saveLabel, shop, salesDate, worke
 }
 
 export function ExpenseForm({ t, today, accounts, shops, categories }: { t: Dict["money"]; today: string; accounts: Option[]; shops: Option[]; categories: string[] }) {
-  const [state, action, pending] = useActionState(addExpenseAction, undefined);
+  const [state, action, pending] = useStampedAction(addExpenseAction);
   const [category, setCategory] = useState(categories[0]);
   return (
     <form action={action} className="stack">
@@ -138,7 +139,7 @@ export function ExpenseForm({ t, today, accounts, shops, categories }: { t: Dict
 }
 
 export function TransferForm({ t, today, accounts }: { t: Dict["money"]; today: string; accounts: (Option & { balancePaise: number })[] }) {
-  const [state, action, pending] = useActionState(addTransferAction, undefined);
+  const [state, action, pending] = useStampedAction(addTransferAction);
   return (
     <form action={action} className="stack">
       <Result state={state} />
@@ -213,6 +214,127 @@ export function AccountForm({ t, shops, savedLabel }: { t: Dict["money"]; shops:
         )}
       </div>
       <button className="btn" disabled={pending}>{pending ? "…" : t.addAccount}</button>
+    </form>
+  );
+}
+
+export function IncomeForm({ t, today, accounts, shops }: { t: Dict["money"]; today: string; accounts: Option[]; shops: Option[] }) {
+  const [state, action, pending] = useStampedAction(addIncomeAction);
+  return (
+    <form action={action} className="stack">
+      <Result state={state} />
+      <label className="field cash">
+        <span>{t.amount}</span>
+        <div className="cash-input">
+          <span aria-hidden="true">₹</span>
+          <input name="amount" inputMode="decimal" required autoComplete="off" />
+        </div>
+      </label>
+      <div className="card form-grid two">
+        <label className="field">
+          <span>{t.account}</span>
+          <select name="accountId" defaultValue={accounts[0]?.id}>
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>{account.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>{t.shop}</span>
+          <select name="shopId" defaultValue="">
+            <option value="">{t.common}</option>
+            {shops.map((shop) => (
+              <option key={shop.id} value={shop.id}>{shop.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>{t.date}</span>
+          <input name="date" type="date" defaultValue={today} required />
+        </label>
+        <label className="field">
+          <span>{t.note}</span>
+          <input name="note" maxLength={300} />
+        </label>
+      </div>
+      <div className="bottom-action owner">
+        <button className="btn block big" disabled={pending}>{pending ? "…" : t.saveIncome}</button>
+      </div>
+    </form>
+  );
+}
+
+/** Change the name, the linked shop or "in use" of an account, and add its opening balance. */
+export function AccountEditForm({ t, savedLabel, saveLabel, today, account, shops }: { t: Dict["money"]; savedLabel: string; saveLabel: string; today: string; account: { id: string; name: string; kind: "CASH" | "BANK"; shopId: string | null; active: boolean; isCash: boolean }; shops: Option[] }) {
+  const [state, action, pending] = useActionState(editAccountAction, undefined);
+  const [openState, openAction, opening] = useStampedAction(openingBalanceAction);
+  return (
+    <div className="stack" style={{ gap: 10, paddingTop: 10 }}>
+      <form action={action} className="form-grid">
+        <Result state={state} saved={savedLabel} />
+        <input type="hidden" name="id" value={account.id} />
+        <div className="form-grid two">
+          <label className="field">
+            <span>{t.accountName}</span>
+            <input name="name" defaultValue={account.name} required maxLength={60} readOnly={account.isCash} />
+          </label>
+          {account.kind === "BANK" && (
+            <label className="field">
+              <span>{t.linkedShop}</span>
+              <select name="shopId" defaultValue={account.shopId ?? ""}>
+                <option value="">{t.none}</option>
+                {shops.map((shop) => (
+                  <option key={shop.id} value={shop.id}>{shop.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {!account.isCash && (
+          <label className="check">
+            <input type="checkbox" name="active" defaultChecked={account.active} /> {t.active}
+          </label>
+        )}
+        {account.isCash && <input type="hidden" name="active" value="on" />}
+        <button className="btn secondary small" disabled={pending}>{pending ? "…" : saveLabel}</button>
+      </form>
+      <form action={openAction} className="form-grid">
+        <Result state={openState} saved={savedLabel} />
+        <input type="hidden" name="accountId" value={account.id} />
+        <input type="hidden" name="date" value={today} />
+        <label className="field">
+          <span>{t.openingBalance} (₹)</span>
+          <input name="amount" inputMode="decimal" required />
+        </label>
+        <label className="check">
+          <input type="checkbox" name="negative" /> {t.negative}
+        </label>
+        <button className="btn secondary small" disabled={opening}>{opening ? "…" : t.openingBalance}</button>
+      </form>
+    </div>
+  );
+}
+
+export function SupplierEditForm({ t, savedLabel, saveLabel, supplier, activeLabel }: { t: Dict["dues"]; savedLabel: string; saveLabel: string; supplier: { id: string; name: string; phone: string; active: boolean }; activeLabel: string }) {
+  const [state, action, pending] = useActionState(editSupplierAction, undefined);
+  return (
+    <form action={action} className="form-grid">
+      <Result state={state} saved={savedLabel} />
+      <input type="hidden" name="id" value={supplier.id} />
+      <div className="form-grid two">
+        <label className="field">
+          <span>{t.name}</span>
+          <input name="name" defaultValue={supplier.name} required maxLength={80} />
+        </label>
+        <label className="field">
+          <span>{t.phone}</span>
+          <input name="phone" type="tel" defaultValue={supplier.phone} maxLength={20} />
+        </label>
+      </div>
+      <label className="check">
+        <input type="checkbox" name="active" defaultChecked={supplier.active} /> {activeLabel}
+      </label>
+      <button className="btn secondary small" disabled={pending}>{pending ? "…" : saveLabel}</button>
     </form>
   );
 }

@@ -5,7 +5,7 @@ import { saveItem, type FormState } from "@/app/actions";
 import type { Dict } from "@/lib/i18n";
 import { shrinkPhoto } from "@/lib/photo";
 
-type ItemValues = { id: string; name: string; localNames: string; category: string; rack: string; sortOrder: number; active: boolean; units: string; photoUrl: string | null };
+type ItemValues = { id: string; name: string; localNames: string; category: string; rack: string; reorder: string; reorderUnit: string; sortOrder: number; active: boolean; units: string; photoUrl: string | null };
 
 const PHOTO_SIZE = 320;
 
@@ -47,6 +47,14 @@ export function ItemForm({ item, t, saveLabel, categories }: { item: ItemValues 
         <input name="localNames" defaultValue={item?.localNames} maxLength={200} />
         <small>{t.localNamesHint}</small>
       </label>
+      <div className="field">
+        <span>{t.reorder}</span>
+        <div className="row" style={{ flexWrap: "nowrap" }}>
+          <input name="reorder" inputMode="numeric" pattern="[0-9]*" defaultValue={item?.reorder} style={{ maxWidth: 120 }} />
+          <input name="reorderUnit" defaultValue={item?.reorderUnit} placeholder="box" maxLength={30} aria-label={t.units} />
+        </div>
+        <small>{t.reorderHint}</small>
+      </div>
       <label className="field">
         <span>{t.units}</span>
         <input name="units" defaultValue={item?.units ?? "packet=1"} required maxLength={200} />

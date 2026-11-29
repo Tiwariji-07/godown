@@ -16,19 +16,22 @@ export type BrowserItem = {
   stockText: string;
   stockNegative: boolean;
   costText: string | null;
+  low: boolean;
 };
 
 /** The item list with stock, grouped by category, with a search that forgives short forms and Hindi names. */
 export function ItemsBrowser({ items, t }: { items: BrowserItem[]; t: Dict["stock"] }) {
   const [search, setSearch] = useState("");
+  const [onlyLow, setOnlyLow] = useState(false);
   const query = search.trim();
+  const base = onlyLow ? items.filter((item) => item.low) : items;
   const shown = query
     ? items
         .map((item) => ({ item, score: matchScore(query, [item.name, ...item.localNames]) }))
         .filter((entry) => entry.score > 0)
         .sort((a, b) => b.score - a.score)
         .map((entry) => entry.item)
-    : items;
+    : base;
 
   // While searching, one flat list ranked by match; otherwise groups by category.
   const groups = new Map<string, BrowserItem[]>();
@@ -41,6 +44,16 @@ export function ItemsBrowser({ items, t }: { items: BrowserItem[]; t: Dict["stoc
     <div className="stack">
       <div className="order-tools">
         <input type="search" placeholder={t.search} aria-label={t.search} value={search} onChange={(event) => setSearch(event.target.value)} />
+        {items.some((item) => item.low) && (
+          <div className="chips">
+            <button type="button" className="chip" aria-pressed={!onlyLow} onClick={() => setOnlyLow(false)}>
+              {items.length}
+            </button>
+            <button type="button" className="chip" aria-pressed={onlyLow} onClick={() => setOnlyLow(true)}>
+              {t.low} <b>{items.filter((item) => item.low).length}</b>
+            </button>
+          </div>
+        )}
       </div>
       {shown.length === 0 && <p className="muted center">{t.noMatch}</p>}
       {[...groups.entries()].map(([group, list]) => (
@@ -62,7 +75,10 @@ export function ItemsBrowser({ items, t }: { items: BrowserItem[]; t: Dict["stoc
                   {item.costText ? `${t.cost} ${item.costText}` : ""}
                 </span>
               </span>
-              <span className={`stock-qty${item.stockNegative ? " negative" : ""}`}>{item.stockText}</span>
+              <span className={`stock-qty${item.stockNegative || item.low ? " negative" : ""}`}>
+                {item.stockText}
+                {item.low && <small className="low-mark">{t.low}</small>}
+              </span>
             </Link>
           ))}
         </section>
