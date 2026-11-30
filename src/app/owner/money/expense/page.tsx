@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { ExpenseForm } from "@/components/money-forms";
 import { istToday } from "@/lib/dates";
 import { getDb } from "@/server/db";
@@ -13,7 +13,7 @@ export default async function ExpensePage() {
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/money" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.money.expense}</h1>
       <ExpenseForm t={t.money} today={istToday()} accounts={accounts.map(({ id, name }) => ({ id, name }))} shops={shops} categories={[...EXPENSE_CATEGORIES]} />

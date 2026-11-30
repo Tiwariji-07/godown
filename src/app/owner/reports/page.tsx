@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { addDays, formatDay, isDateString, istToday } from "@/lib/dates";
 import { fill } from "@/lib/i18n";
 import { formatMoney } from "@/lib/money";
@@ -35,12 +35,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/money" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{r.title}</h1>
       <nav className="tab-row">
         {periods.map((period) => (
-          <Link prefetch={false} key={period.id} href={`/owner/reports?period=${period.id}`} aria-current={from === period.from && to === period.to ? "page" : undefined}>
+          <Link key={period.id} href={`/owner/reports?period=${period.id}`} aria-current={from === period.from && to === period.to ? "page" : undefined}>
             {period.label}
           </Link>
         ))}

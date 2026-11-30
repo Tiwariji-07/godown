@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { BuyerForm } from "@/components/buyer-forms";
 import { formatMoney } from "@/lib/money";
 import { getDict } from "@/server/lang";
@@ -12,13 +12,13 @@ export default async function BuyersPage() {
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/more" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/more" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.buyers.title}</h1>
       <section className="card list-card">
         {buyers.length === 0 && <p className="muted">{t.buyers.empty}</p>}
         {buyers.map((buyer) => (
-          <Link prefetch={false} key={buyer.id} href={`/owner/buyers/${buyer.id}`} className={`list-row${buyer.active ? "" : " reversed"}`}>
+          <Link key={buyer.id} href={`/owner/buyers/${buyer.id}`} className={`list-row${buyer.active ? "" : " reversed"}`}>
             <div className="list-main">
               <strong>{buyer.name}</strong>
               {buyer.phone && <span className="muted">{buyer.phone}</span>}

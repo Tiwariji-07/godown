@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { buyerOpeningAction, receiveFromBuyerAction, reverseSaleAction } from "@/app/actions";
 import { BuyerForm, BuyerPriceForm } from "@/components/buyer-forms";
@@ -43,8 +43,8 @@ export default async function BuyerPage({ params, searchParams }: { params: Prom
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/buyers" className="btn secondary small">← {t.back}</Link>
-        <Link prefetch={false} href={`/owner/buyers/${buyer.id}/sale`} className="btn small">+ {b.newSale}</Link>
+        <Link href="/owner/buyers" className="btn secondary small">← {t.back}</Link>
+        <Link href={`/owner/buyers/${buyer.id}/sale`} className="btn small">+ {b.newSale}</Link>
       </div>
       <h1>{buyer.name}</h1>
       {saved === "sale" && <p className="notice">{b.savedSale}</p>}

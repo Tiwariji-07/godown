@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { reverseCountAction } from "@/app/actions";
 import { CountForm } from "@/components/count-form";
 import { TwoTapButton } from "@/components/dues-forms";
@@ -21,7 +21,7 @@ export default async function CountPage() {
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/items" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/items" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.count.title}</h1>
       <p className="muted">{t.count.hint}</p>

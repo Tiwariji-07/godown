@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { notFound, redirect } from "next/navigation";
 import { Header } from "@/components/header";
 import { KhataEntryForm, UndoKhataButton } from "@/components/khata";
@@ -26,7 +26,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       <WorkerTabs t={t.khata} />
       <main className="stack">
         <div className="row">
-          <Link prefetch={false} href="/shop/khata" className="btn secondary small">← {t.back}</Link>
+          <Link href="/shop/khata" className="btn secondary small">← {t.back}</Link>
         </div>
         <h1>{customer.name}</h1>
         <div className="card dark progress-card">

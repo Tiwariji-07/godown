@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { lockOrders, startPacking } from "@/app/actions";
 import { addDays, deliveryDateFor, formatDay, formatTime, isDateString, salesDateFor, toDbDate } from "@/lib/dates";
 import { fill } from "@/lib/i18n";
@@ -46,8 +46,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           {t.today.title} {formatDay(date, lang)}
         </h1>
         <div className="row date-nav">
-          <Link prefetch={false} className="btn secondary small" href={`/owner?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
-          <Link prefetch={false} className="btn secondary small" href={`/owner?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
+          <Link className="btn secondary small" href={`/owner?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
+          <Link className="btn secondary small" href={`/owner?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
         </div>
       </div>
 
@@ -68,7 +68,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       )}
 
       {low.length > 0 && (
-        <Link prefetch={false} href="/owner/items" className="notice warn">
+        <Link href="/owner/items" className="notice warn">
           {fill(t.stock.lowCount, { n: low.length })} →
         </Link>
       )}
@@ -87,13 +87,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 </div>
                 <div className="row">
                   <span className="pill bad">{t.today.notSent}</span>
-                  <Link prefetch={false} href={`/owner/orders/${shop.id}?date=${date}`} className="open-link">{t.today.enterOrder} ›</Link>
+                  <Link href={`/owner/orders/${shop.id}?date=${date}`} className="open-link">{t.today.enterOrder} ›</Link>
                 </div>
               </div>
             );
           }
           return (
-            <Link prefetch={false} key={shop.id} href={`/owner/orders/${shop.id}?date=${date}`} className="card shop-card">
+            <Link key={shop.id} href={`/owner/orders/${shop.id}?date=${date}`} className="card shop-card">
               <div className="row">
                 <span className="shop-name">{shop.name}</span>
                 <strong className="money">
@@ -116,7 +116,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <div className="bottom-action owner">
           {packing ? (
             <div className="stack" style={{ gap: 8 }}>
-              <Link prefetch={false} className="btn block big" href={`/owner/pick?date=${date}`}>{t.today.openPick} →</Link>
+              <Link className="btn block big" href={`/owner/pick?date=${date}`}>{t.today.openPick} →</Link>
               <form action={lockOrders}>
                 <input type="hidden" name="date" value={date} />
                 <input type="hidden" name="locked" value="false" />

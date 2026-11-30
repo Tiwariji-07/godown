@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { CloseShopForm } from "@/components/money-forms";
 import { addDays, formatDay, isDateString, istToday, toDbDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -29,10 +29,10 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/money" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
         <div className="row date-nav">
-          <Link prefetch={false} className="btn secondary small" href={`/owner/money/close?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
-          <Link prefetch={false} className="btn secondary small" href={`/owner/money/close?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
+          <Link className="btn secondary small" href={`/owner/money/close?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
+          <Link className="btn secondary small" href={`/owner/money/close?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
         </div>
       </div>
       <h1>

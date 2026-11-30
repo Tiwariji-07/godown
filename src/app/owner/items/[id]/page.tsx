@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { ItemForm } from "@/components/item-form";
 import { unitsToText } from "@/lib/units";
@@ -29,7 +29,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/items" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/items" className="btn secondary small">← {t.back}</Link>
         <h1>{item ? t.items.edit : t.items.add}</h1>
       </div>
       <ItemForm

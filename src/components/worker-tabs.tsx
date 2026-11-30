@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { usePathname } from "next/navigation";
 import type { Dict } from "@/lib/i18n";
 
@@ -9,8 +9,8 @@ export function WorkerTabs({ t }: { t: Dict["khata"] }) {
   const path = usePathname();
   return (
     <nav className="tabs worker-tabs" aria-label={t.title}>
-      <Link prefetch={false} href="/shop" aria-current={path === "/shop" ? "page" : undefined}>{t.orderTab}</Link>
-      <Link prefetch={false} href="/shop/khata" aria-current={path.startsWith("/shop/khata") ? "page" : undefined}>{t.tab}</Link>
+      <Link href="/shop" aria-current={path === "/shop" ? "page" : undefined}>{t.orderTab}</Link>
+      <Link href="/shop/khata" aria-current={path.startsWith("/shop/khata") ? "page" : undefined}>{t.tab}</Link>
     </nav>
   );
 }

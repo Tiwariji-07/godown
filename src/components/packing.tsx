@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { deliverAction, setPackedAction, undoDeliverAction } from "@/app/actions";
@@ -94,7 +94,7 @@ export function PackOneShop({ date, orderId, shopName, note, delivered, lines, n
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href={`/owner/pick?date=${date}`} className="btn secondary small">← {t.allShops}</Link>
+        <Link href={`/owner/pick?date=${date}`} className="btn secondary small">← {t.allShops}</Link>
       </div>
       <h1>{shopName}</h1>
       {note && <p className="notice warn">“{note}”</p>}
@@ -163,11 +163,11 @@ export function PackOneShop({ date, orderId, shopName, note, delivered, lines, n
               <button className="btn block big" disabled={delivering}>{delivering ? "…" : t.deliver}</button>
             </form>
           ) : next ? (
-            <Link prefetch={false} href={`/owner/pick?date=${date}&shop=${next.shopId}`} className="btn block big" style={{ marginTop: 10 }}>
+            <Link href={`/owner/pick?date=${date}&shop=${next.shopId}`} className="btn block big" style={{ marginTop: 10 }}>
               {fill(t.nextShop, { shop: next.shopName })} →
             </Link>
           ) : (
-            <Link prefetch={false} href={`/owner/pick?date=${date}`} className="btn block big" style={{ marginTop: 10 }}>
+            <Link href={`/owner/pick?date=${date}`} className="btn block big" style={{ marginTop: 10 }}>
               {t.allDone}
             </Link>
           )}

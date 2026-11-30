@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { AccountEditForm, AccountForm } from "@/components/money-forms";
 import { istToday } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -21,7 +21,7 @@ export default async function AccountsPage() {
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/money" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.money.accounts}</h1>
       {accounts.map((account) => (

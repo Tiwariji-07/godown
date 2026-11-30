@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { PackOneShop, type PackLine } from "@/components/packing";
 import { addDays, deliveryDateFor, formatDay, isDateString, toDbDate } from "@/lib/dates";
 import { fill } from "@/lib/i18n";
@@ -56,8 +56,8 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
           {t.pick.title} {formatDay(date, lang)}
         </h1>
         <div className="row date-nav">
-          <Link prefetch={false} className="btn secondary small" href={`/owner/pick?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
-          <Link prefetch={false} className="btn secondary small" href={`/owner/pick?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
+          <Link className="btn secondary small" href={`/owner/pick?date=${addDays(date, -1)}`} aria-label={t.today.prev}>←</Link>
+          <Link className="btn secondary small" href={`/owner/pick?date=${addDays(date, 1)}`} aria-label={t.today.next}>→</Link>
         </div>
       </div>
       {shops.length === 0 ? (
@@ -74,7 +74,7 @@ export default async function PackingPage({ searchParams }: { searchParams: Prom
             {shops.map((each) => {
               const packed = each.lines.filter((line) => line.packed !== null).length;
               return (
-                <Link prefetch={false} key={each.shopId} href={`/owner/pick?date=${date}&shop=${each.shopId}`} className={`card shop-card${each.delivered ? " packed" : ""}`}>
+                <Link key={each.shopId} href={`/owner/pick?date=${date}&shop=${each.shopId}`} className={`card shop-card${each.delivered ? " packed" : ""}`}>
                   <div className="row">
                     <span className="shop-name">{each.shopName}</span>
                     <span className="chevron" aria-hidden="true">›</span>

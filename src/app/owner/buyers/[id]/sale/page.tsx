@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { SaleForm } from "@/components/buyer-forms";
 import { istToday } from "@/lib/dates";
@@ -23,7 +23,7 @@ export default async function NewSalePage({ params }: { params: Promise<{ id: st
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href={`/owner/buyers/${buyer.id}`} className="btn secondary small">← {t.back}</Link>
+        <Link href={`/owner/buyers/${buyer.id}`} className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>
         {t.buyers.saleTo} {buyer.name}

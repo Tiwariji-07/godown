@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { ReverseButton } from "@/components/money-forms";
 import { formatDay, fromDbDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -31,7 +31,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
     <div className="stack">
       <div className="page-head">
         <h1>{m.title}</h1>
-        <Link prefetch={false} className="btn secondary small" href="/owner/reports">{m.reports} →</Link>
+        <Link className="btn secondary small" href="/owner/reports">{m.reports} →</Link>
       </div>
       {saved === "expense" && <p className="notice">{m.savedExpense}</p>}
       {saved === "transfer" && <p className="notice">{m.savedTransfer}</p>}
@@ -51,14 +51,14 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
-      <Link prefetch={false} className="btn block big" href="/owner/money/close">{m.closeDay} →</Link>
+      <Link className="btn block big" href="/owner/money/close">{m.closeDay} →</Link>
       <div className="action-grid">
-        <Link prefetch={false} className="btn secondary" href="/owner/money/expense">− {m.expense}</Link>
-        <Link prefetch={false} className="btn secondary" href="/owner/money/income">+ {m.income}</Link>
-        <Link prefetch={false} className="btn secondary" href="/owner/money/transfer">⇄ {m.transfer}</Link>
-        <Link prefetch={false} className="btn secondary" href="/owner/money/dues">{m.dues}</Link>
-        <Link prefetch={false} className="btn secondary" href="/owner/money/accounts">{m.accounts}</Link>
-        <Link prefetch={false} className="btn secondary" href="/owner/money/import">{m.importUpi}</Link>
+        <Link className="btn secondary" href="/owner/money/expense">− {m.expense}</Link>
+        <Link className="btn secondary" href="/owner/money/income">+ {m.income}</Link>
+        <Link className="btn secondary" href="/owner/money/transfer">⇄ {m.transfer}</Link>
+        <Link className="btn secondary" href="/owner/money/dues">{m.dues}</Link>
+        <Link className="btn secondary" href="/owner/money/accounts">{m.accounts}</Link>
+        <Link className="btn secondary" href="/owner/money/import">{m.importUpi}</Link>
       </div>
 
       <section className="card list-card">

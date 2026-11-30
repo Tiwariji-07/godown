@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { usePathname } from "next/navigation";
 import type { Dict } from "@/lib/i18n";
 import { ItemsIcon, MoneyIcon, MoreIcon, PickIcon, TodayIcon } from "./tab-icons";
@@ -30,14 +30,14 @@ export function OwnerTabs({ t }: { t: Dict["nav"] }) {
     <>
       <nav className="tabs" aria-label={t.more}>
         {top.map((tab) => (
-          <Link prefetch={false} key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined}>
+          <Link key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined}>
             {tab.label}
           </Link>
         ))}
       </nav>
       <nav className="tabbar" aria-label={t.more}>
         {bottom.map((tab) => (
-          <Link prefetch={false} key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined}>
+          <Link key={tab.href} href={tab.href} aria-current={tab.active ? "page" : undefined}>
             <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
             {tab.label}
           </Link>

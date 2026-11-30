@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { useActionState, useRef, useState } from "react";
 import { addCustomerAction, addKhataAction, reverseKhataAction, type FormState } from "@/app/actions";
 import type { Dict } from "@/lib/i18n";
@@ -36,7 +36,7 @@ export function CustomerList({ t, customers }: { t: Texts; customers: { id: stri
       <section className="card list-card">
         {shown.length === 0 && <p className="muted">{t.empty}</p>}
         {shown.map((customer) => (
-          <Link prefetch={false} key={customer.id} href={`/shop/khata/${customer.id}`} className="list-row">
+          <Link key={customer.id} href={`/shop/khata/${customer.id}`} className="list-row">
             <div className="list-main">
               <strong>{customer.name}</strong>
               {customer.old && <span className="due-old">{t.old}</span>}

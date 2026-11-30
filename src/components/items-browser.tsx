@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { useState } from "react";
 import type { Dict } from "@/lib/i18n";
 import { matchScore } from "@/lib/search";
@@ -64,7 +64,7 @@ export function ItemsBrowser({ items, t }: { items: BrowserItem[]; t: Dict["stoc
             </h2>
           )}
           {list.map((item) => (
-            <Link prefetch={false} key={item.id} href={`/owner/items/${item.id}`} className={`item-row${item.active ? "" : " inactive"}`}>
+            <Link key={item.id} href={`/owner/items/${item.id}`} className={`item-row${item.active ? "" : " inactive"}`}>
               {/* eslint-disable-next-line @next/next/no-img-element -- small photos from our own API. */}
               {item.photoUrl ? <img className="thumb" src={item.photoUrl} alt="" loading="lazy" decoding="async" /> : <span className="thumb empty">{item.name.slice(0, 2).toUpperCase()}</span>}
               <span className="item-main">

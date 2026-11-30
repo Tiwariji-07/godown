@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { PurchaseForm } from "@/components/purchase-form";
 import { istToday } from "@/lib/dates";
 import { billReaderEnabled } from "@/server/bill-reader";
@@ -23,7 +23,7 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/items" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/items" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.purchase.title}</h1>
       <PurchaseForm

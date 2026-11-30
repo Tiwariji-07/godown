@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { formatDay, formatTime, fromDbDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { getDb } from "@/server/db";
@@ -18,7 +18,7 @@ export default async function HistoryPage() {
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/more" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/more" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.history.title}</h1>
       <section className="card list-card">

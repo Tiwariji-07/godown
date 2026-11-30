@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { TransferForm } from "@/components/money-forms";
 import { istToday } from "@/lib/dates";
 import { getDict } from "@/server/lang";
@@ -12,7 +12,7 @@ export default async function TransferPage() {
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/money" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.money.transfer}</h1>
       <TransferForm t={t.money} today={istToday()} accounts={accounts.map(({ id, name, balancePaise }) => ({ id, name, balancePaise }))} />

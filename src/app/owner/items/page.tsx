@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { ItemsBrowser, type BrowserItem } from "@/components/items-browser";
 import { formatMoney } from "@/lib/money";
 import { formatBase } from "@/lib/units";
@@ -43,13 +43,13 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         <h1>
           {t.items.title} ({items.length})
         </h1>
-        <Link prefetch={false} className="btn" href="/owner/items/purchase">+ {t.stock.purchase}</Link>
+        <Link className="btn" href="/owner/items/purchase">+ {t.stock.purchase}</Link>
       </div>
       <div className="row action-row">
-        <Link prefetch={false} className="btn secondary small" href="/owner/items/count">{t.stock.count}</Link>
-        <Link prefetch={false} className="btn secondary small" href="/owner/items/purchases">{t.stock.purchases}</Link>
-        <Link prefetch={false} className="btn secondary small" href="/owner/items/new">+ {t.items.add}</Link>
-        <Link prefetch={false} className="btn secondary small" href="/owner/buyers">{t.stock.sell}</Link>
+        <Link className="btn secondary small" href="/owner/items/count">{t.stock.count}</Link>
+        <Link className="btn secondary small" href="/owner/items/purchases">{t.stock.purchases}</Link>
+        <Link className="btn secondary small" href="/owner/items/new">+ {t.items.add}</Link>
+        <Link className="btn secondary small" href="/owner/buyers">{t.stock.sell}</Link>
       </div>
       {saved === "purchase" && <p className="notice">{t.stock.savedPurchase}</p>}
       {rows.some((row) => row.low) && <p className="notice warn">{fill(t.stock.lowCount, { n: rows.filter((row) => row.low).length })}</p>}

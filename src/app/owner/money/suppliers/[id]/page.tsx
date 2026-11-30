@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { paySupplierAction, reversePurchaseAction } from "@/app/actions";
 import { PartyMoneyForm, TwoTapButton } from "@/components/dues-forms";
@@ -34,8 +34,8 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/money/dues" className="btn secondary small">← {t.back}</Link>
-        <Link prefetch={false} href={`/owner/items/purchase?kind=OPENING&supplier=${encodeURIComponent(supplier.name)}`} className="btn secondary small">{d.addBill}</Link>
+        <Link href="/owner/money/dues" className="btn secondary small">← {t.back}</Link>
+        <Link href={`/owner/items/purchase?kind=OPENING&supplier=${encodeURIComponent(supplier.name)}`} className="btn secondary small">{d.addBill}</Link>
       </div>
       <h1>{supplier.name}</h1>
       <div className="card dark progress-card">

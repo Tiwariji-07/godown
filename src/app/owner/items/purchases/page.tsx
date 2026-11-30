@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { reversePurchaseAction } from "@/app/actions";
 import { TwoTapButton } from "@/components/dues-forms";
 import { formatDay, fromDbDate } from "@/lib/dates";
@@ -19,8 +19,8 @@ export default async function PurchasesPage() {
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/items" className="btn secondary small">← {t.back}</Link>
-        <Link prefetch={false} href="/owner/items/purchase" className="btn small">+ {t.stock.purchase}</Link>
+        <Link href="/owner/items" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/items/purchase" className="btn small">+ {t.stock.purchase}</Link>
       </div>
       <h1>{t.purchase.list}</h1>
       {purchases.length === 0 ? (
@@ -32,7 +32,7 @@ export default async function PurchasesPage() {
             return (
               <div key={purchase.id} className={`list-row${purchase.reversedAt ? " reversed" : ""}`}>
                 <div className="list-main">
-                  <Link prefetch={false} href={`/owner/money/suppliers/${purchase.supplier.id}`}>
+                  <Link href={`/owner/money/suppliers/${purchase.supplier.id}`}>
                     <strong>{purchase.supplier.name}</strong>
                   </Link>
                   <span className="muted">

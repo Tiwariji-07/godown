@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { formatDay, fromDbDate, istToday, toDbDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { reminderLink } from "@/lib/whatsapp";
@@ -27,7 +27,7 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
     return open.map((row) => {
       const age = ageDays(row.oldestOpen);
       return (
-        <Link prefetch={false} key={row.id} href={href(row.id)} className="list-row">
+        <Link key={row.id} href={href(row.id)} className="list-row">
           <div className="list-main">
             <strong>{row.name}</strong>
             {row.duePaise > 0 && row.oldestOpen && (
@@ -93,14 +93,14 @@ export default async function DuesPage({ searchParams }: { searchParams: Promise
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/money" className="btn secondary small">← {t.back}</Link>
-        {tab === "suppliers" && <Link prefetch={false} href="/owner/items/purchase?kind=SHOP_BILL" className="btn small">{d.addBill}</Link>}
+        <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
+        {tab === "suppliers" && <Link href="/owner/items/purchase?kind=SHOP_BILL" className="btn small">{d.addBill}</Link>}
       </div>
       <h1>{d.title}</h1>
       {saved === "bill" && <p className="notice">{t.money.savedBill}</p>}
       <nav className="tab-row">
         {tabs.map((each) => (
-          <Link prefetch={false} key={each.id} href={`/owner/money/dues?tab=${each.id}`} aria-current={tab === each.id ? "page" : undefined}>
+          <Link key={each.id} href={`/owner/money/dues?tab=${each.id}`} aria-current={tab === each.id ? "page" : undefined}>
             {each.label}
           </Link>
         ))}

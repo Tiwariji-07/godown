@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/nav-link";
 import { UpiImportForm } from "@/components/upi-import";
 import { getDb } from "@/server/db";
 import { getDict } from "@/server/lang";
@@ -14,7 +14,7 @@ export default async function ImportPage() {
   return (
     <div className="stack">
       <div className="row">
-        <Link prefetch={false} href="/owner/money" className="btn secondary small">← {t.back}</Link>
+        <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.upiImport.title}</h1>
       {accounts.length === 0 ? <p className="notice warn">{t.errors.noBankForShop}</p> : <UpiImportForm t={t.upiImport} accounts={accounts.map((account) => ({ id: account.id, name: account.name, shopId: account.shopId! }))} existing={existing} />}
