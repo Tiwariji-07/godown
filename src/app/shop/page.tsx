@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Header } from "@/components/header";
+import { WorkerTabs } from "@/components/worker-tabs";
 import { OrderEditor } from "@/components/order-editor";
 import { deliveryDateFor } from "@/lib/dates";
 import { getDict } from "@/server/lang";
@@ -15,6 +16,7 @@ export default async function ShopPage() {
   return (
     <>
       <Header lang={lang} appName={t.appName} who={`${user.name} · ${user.shopName}`} logoutLabel={t.logout} languageLabel={t.otherLanguage} />
+      <WorkerTabs t={t.khata} />
       <main>
         <OrderEditor view={view} t={t.order} lang={lang} mode="worker" />
       </main>

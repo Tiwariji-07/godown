@@ -11,6 +11,22 @@ export default async function MorePage() {
     <div className="stack">
       <h1>{t.nav.more}</h1>
       <div className="card menu">
+        <Link prefetch={false} href="/owner/reports" className="menu-row">
+          <span>{t.nav.reports}</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        <Link prefetch={false} href="/owner/buyers" className="menu-row">
+          <span>{t.nav.buyers}</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        <Link prefetch={false} href="/owner/money/dues" className="menu-row">
+          <span>{t.dues.title}</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+        <Link prefetch={false} href="/owner/history" className="menu-row">
+          <span>{t.nav.history}</span>
+          <span aria-hidden="true">›</span>
+        </Link>
         <Link prefetch={false} href="/owner/shops" className="menu-row">
           <span>{t.nav.shops}</span>
           <span aria-hidden="true">›</span>

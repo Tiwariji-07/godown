@@ -288,3 +288,35 @@ details > summary { cursor: pointer; font-weight: 700; min-height: 44px; padding
 .difference { color: var(--red) !important; font-weight: 700; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
 .chip[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+.pack-line { border-bottom: 1px solid var(--line); }
+.pack-line .pick-row { border-bottom: 0; }
+.pack-line.differs .pick-qty { color: var(--amber-ink); }
+.pack-change { display: block; margin: -6px 0 6px 46px; }
+.pack-adjust { align-items: center; display: flex; gap: 10px; margin: -4px 0 10px 46px; }
+.pack-adjust strong { min-width: 70px; text-align: center; }
+.two-tap { display: grid; justify-items: end; gap: 4px; }
+.form-error-inline { color: var(--red); font-size: 14px; max-width: 260px; text-align: right; }
+.tab-row { display: flex; gap: 6px; overflow-x: auto; }
+.tab-row a { border: 1px solid var(--line); border-radius: 999px; flex: none; min-height: 40px; padding: 8px 14px; text-decoration: none; }
+.tab-row a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+.due-old { color: var(--red); font-weight: 700; }
+.wa-link { color: var(--leaf-dark); font-weight: 700; font-size: 14px; }
+.inactive-card { opacity: 0.6; }
+.import-line { cursor: pointer; }
+.import-line input { height: 24px; width: 24px; }
+details > summary.row { list-style: none; }
+.date-range { align-items: end; display: grid; gap: 8px; grid-template-columns: 1fr 1fr auto; }
+.date-range .field { min-width: 0; }
+.date-range input { min-width: 0; }
+.muted-light { font-size: 14px; opacity: 0.75; }
+.report-shop summary { cursor: pointer; list-style: none; }
+.report-lines { display: grid; gap: 6px; padding: 4px 0 12px; }
+.chart-scroll { max-width: 100%; overflow-x: auto; }
+.stack > *, .card, .list-card { min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; }
+.legend i { border-radius: 3px; display: inline-block; height: 12px; margin-right: 6px; vertical-align: -1px; width: 12px; }
+.wa-link.light { color: oklch(85% 0.1 150); }
+.worker-tabs { display: flex !important; }
+.seg-control.three { grid-template-columns: repeat(3, 1fr); }
+.seg-control.three button { font-size: 14px; padding: 4px; }
+.low-mark { color: var(--red); display: block; font-size: 12px; }

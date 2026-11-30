@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { getDb } from "@/server/db";
 import { getDict } from "@/server/lang";
 import { requireOwner } from "@/server/session";
+import { lowStockItems } from "@/server/stock";
 
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   await requireOwner();
@@ -14,7 +15,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const date = isDateString(asked) ? asked : deliveryDateFor();
   const { lang, t } = await getDict();
   const db = getDb();
-  const [shops, orders, closes] = await Promise.all([
+  const [shops, orders, closes, low] = await Promise.all([
     db.shop.findMany({
       where: { active: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -22,6 +23,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     }),
     db.order.findMany({ where: { forDate: toDbDate(date) }, select: { shopId: true, sentAt: true, lockedAt: true, note: true, _count: { select: { lines: true } } } }),
     db.dailyClose.findMany({ where: { salesDate: toDbDate(salesDateFor(date)) } }),
+    lowStockItems(),
   ]);
   const orderByShop = new Map(orders.map((order) => [order.shopId, order]));
   const cashByShop = new Map(closes.map((close) => [close.shopId, close.workerCashPaise]));
@@ -63,6 +65,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <div style={{ width: `${(sentCount / shops.length) * 100}%` }} />
           </div>
         </div>
+      )}
+
+      {low.length > 0 && (
+        <Link prefetch={false} href="/owner/items" className="notice warn">
+          {fill(t.stock.lowCount, { n: low.length })} →
+        </Link>
       )}
 
       <div className="shop-list">
