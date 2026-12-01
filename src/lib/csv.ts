@@ -77,3 +77,23 @@ export function creditLines(rows: string[][], dateColumn: number, amountColumn: 
   });
   return lines;
 }
+
+export type CsvCell = string | number | null;
+
+/**
+ * Makes CSV text for Excel. Numbers stay numbers. A text cell that starts with = + - or @ gets a
+ * ' in front, so Excel shows it as text and does not run it as a formula. The BOM makes Excel
+ * read Hindi names correctly.
+ */
+export function toCsv(rows: CsvCell[][]): string {
+  const cell = (value: CsvCell) => {
+    if (value === null) return "";
+    if (typeof value === "number") return String(value);
+    const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  return `﻿${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
+}
+
+/** Paise as rupees with 2 decimals, as a number that Excel can add. */
+export const rupees = (paise: number | null) => (paise === null ? null : Math.round(paise) / 100);

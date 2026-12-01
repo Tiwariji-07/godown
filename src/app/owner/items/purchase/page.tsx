@@ -33,7 +33,7 @@ export default async function NewPurchasePage({ searchParams }: { searchParams: 
         initialSupplier={supplier ?? ""}
         items={items}
         suppliers={suppliers.map((row) => row.name)}
-        accounts={accounts.map((account) => ({ id: account.id, name: account.name }))}
+        accounts={accounts.map(({ id, name, kind, shopId }) => ({ id, name, kind, shopId }))}
         shops={shops}
         lowStockIds={low}
         readerOn={billReaderEnabled()}

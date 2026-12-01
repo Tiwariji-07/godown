@@ -16,7 +16,7 @@ export default async function IncomePage() {
         <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.money.income}</h1>
-      <IncomeForm t={t.money} today={istToday()} accounts={accounts.map(({ id, name }) => ({ id, name }))} shops={shops} />
+      <IncomeForm t={t.money} today={istToday()} accounts={accounts.map(({ id, name, kind, shopId }) => ({ id, name, kind, shopId }))} shops={shops} />
     </div>
   );
 }

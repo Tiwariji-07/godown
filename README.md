@@ -6,6 +6,11 @@ The app replaces the paper order lists and the account book. Read the full plan 
 
 ## What works now (build steps 1 to 6)
 
+**After the first release**
+- **A shop's own cash:** a cash account can belong to one shop (for example, the kirana cash that one person keeps). "Close the day" puts that shop's cash in it, and expenses and bills for that shop select it first. Other shops still use "Cash in hand".
+- **Download for Excel** (More): CSV files of money entries, bills and dues, daily cash and UPI, customer khata, and stock.
+- **Cash count check** (Reports): for each shop, the days when the owner's count was different from the worker's count, with the total short and extra.
+
 **Step 6: helpers**
 - **UPI import:** load the CSV statement of a shop's bank account. The app adds the credits of each day and sets the UPI total of that day. A second import of the same file changes nothing.
 - **WhatsApp reminder:** a "Remind" link on each due opens WhatsApp with the name and amount filled in.

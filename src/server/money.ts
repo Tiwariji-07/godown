@@ -25,6 +25,15 @@ async function alreadySaved(id: string) {
 /** The cash account always exists. */
 export const ensureCashAccount = (db: Db | Tx = getDb()) => db.account.upsert({ where: { name: CASH_ACCOUNT }, create: { name: CASH_ACCOUNT, kind: "CASH", sortOrder: -1 }, update: {} });
 
+/**
+ * The account that gets a shop's cash: its own active cash account (for example, the kirana cash
+ * that one person keeps), else "Cash in hand". A saved cash entry stays in the account it went to.
+ */
+export async function shopCashAccount(db: Db | Tx, shopId: string) {
+  const own = await db.account.findFirst({ where: { shopId, kind: "CASH", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  return own ?? ensureCashAccount(db);
+}
+
 /** Every active account with its balance (the sum of its entries). */
 export async function accountBalances() {
   const db = getDb();
@@ -49,8 +58,8 @@ export const closeInput = z.object({
 
 /**
  * Saves the owner's cash count and the UPI total of one shop for one sales day. Each value is one
- * money entry (cash into "Cash in hand", UPI into the shop's bank account). A changed value
- * updates its entry, and the audit log keeps the old value.
+ * money entry: cash into the shop's own cash account (else "Cash in hand"), UPI into the shop's
+ * bank account. A changed value updates its entry, and the audit log keeps the old value.
  */
 export async function saveClose(user: CurrentUser, input: z.infer<typeof closeInput>) {
   const db = getDb();
@@ -71,7 +80,7 @@ export async function saveClose(user: CurrentUser, input: z.infer<typeof closeIn
       if (oldValue !== values[field]) await tx.auditLog.create({ data: { userId: user.id, entity: "DailyClose", entityId: close.id, field, oldValue: oldValue?.toString() ?? null, newValue: values[field]?.toString() ?? null } });
     }
 
-    const cash = await ensureCashAccount(tx);
+    const cash = await shopCashAccount(tx, input.shopId);
     const bank = input.bankAccountId
       ? await tx.account.findFirst({ where: { id: input.bankAccountId, shopId: input.shopId, kind: "BANK" } })
       : await tx.account.findFirst({ where: { shopId: input.shopId, kind: "BANK", active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
@@ -223,7 +232,8 @@ export const accountInput = z.object({ name: z.string().trim().min(1).max(60), k
 
 export async function addAccount(input: z.infer<typeof accountInput>) {
   try {
-    await getDb().account.create({ data: { name: input.name, kind: input.kind, shopId: input.kind === "BANK" ? input.shopId : null } });
+    // A bank account: the shop whose UPI goes in. A cash account: the shop whose cash goes in.
+    await getDb().account.create({ data: { name: input.name, kind: input.kind, shopId: input.name === CASH_ACCOUNT ? null : input.shopId } });
   } catch {
     throw new AppError("accountExists");
   }
@@ -234,7 +244,7 @@ export const accountEditInput = z.object({ id: z.string().min(1), name: z.string
 export async function editAccount(input: z.infer<typeof accountEditInput>) {
   try {
     const account = await getDb().account.findUniqueOrThrow({ where: { id: input.id } });
-    await getDb().account.update({ where: { id: input.id }, data: { name: input.name, shopId: account.kind === "BANK" ? input.shopId : null, active: account.name === CASH_ACCOUNT ? true : input.active } });
+    await getDb().account.update({ where: { id: input.id }, data: { name: input.name, shopId: account.name === CASH_ACCOUNT ? null : input.shopId, active: account.name === CASH_ACCOUNT ? true : input.active } });
   } catch {
     throw new AppError("accountExists");
   }

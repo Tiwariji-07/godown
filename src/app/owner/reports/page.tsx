@@ -142,6 +142,41 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
+      <section className="card list-card">
+        <h2>{r.cashCheck}</h2>
+        <p className="muted">{r.cashCheckHint}</p>
+        {report.cashCheck.length === 0 && <p className="muted">{r.cashCheckEmpty}</p>}
+        {report.cashCheck.map((shop) => (
+          <details key={shop.shopId} className="report-shop">
+            <summary className="list-row">
+              <div className="list-main">
+                <strong>{shop.name}</strong>
+                <span className="muted">{fill(r.cashDays, { n: shop.daysCompared, d: shop.days.length })}</span>
+              </div>
+              <div className="list-end">
+                {shop.shortPaise > 0 && <strong className="due-old">{fill(r.cashShort, { amount: formatMoney(shop.shortPaise) })}</strong>}
+                {shop.overPaise > 0 && <span className="muted">{fill(r.cashOver, { amount: formatMoney(shop.overPaise) })}</span>}
+                {shop.days.length === 0 && <strong className="money-in">{r.cashMatch}</strong>}
+              </div>
+            </summary>
+            <div className="report-lines">
+              {shop.days.map((day) => (
+                <div key={day.day} className="row">
+                  <span>
+                    {formatDay(day.day, lang)}
+                    <span className="muted"> · {fill(r.cashRow, { worker: formatMoney(day.workerPaise), owner: formatMoney(day.ownerPaise) })}</span>
+                  </span>
+                  <strong className={day.differencePaise < 0 ? "due-old" : ""}>
+                    {day.differencePaise > 0 ? "+" : ""}
+                    {formatMoney(day.differencePaise)}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </details>
+        ))}
+      </section>
+
       <section className="card stack">
         <h2>{r.daily}</h2>
         <div className="chart-scroll">

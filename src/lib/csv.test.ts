@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creditLines, findHeaderRow, parseBankAmount, parseBankDate, parseCsv } from "./csv";
+import { creditLines, findHeaderRow, parseBankAmount, parseBankDate, parseCsv, rupees, toCsv } from "./csv";
 
 describe("bank statement CSV", () => {
   const text = 'Account statement\r\nDate,Narration,Withdrawal,Deposit\r\n29/11/2026,"UPI/raj, 123",,"1,250.50"\r\n29/11/2026,UPI/meena,,300\r\n30-Nov-26,NEFT to supplier,5000,\r\n';
@@ -33,5 +33,23 @@ describe("bank statement CSV", () => {
     expect(parseBankAmount("₹ 1,250.50 Cr")).toBe(125050);
     expect(parseBankAmount("")).toBeNull();
     expect(parseBankAmount("0.00")).toBeNull();
+  });
+});
+
+describe("toCsv", () => {
+  it("quotes commas and quotes, keeps numbers, and stops formulas", () => {
+    const text = toCsv([
+      ["Name", "Amount"],
+      ['Ram, "Kirana"', 12.5],
+      ["=SUM(A1)", -3],
+      [null, 0],
+    ]);
+    expect(text).toBe('﻿Name,Amount\r\n"Ram, ""Kirana""",12.5\r\n\'=SUM(A1),-3\r\n,0\r\n');
+  });
+
+  it("turns paise into rupees", () => {
+    expect(rupees(12345)).toBe(123.45);
+    expect(rupees(-50)).toBe(-0.5);
+    expect(rupees(null)).toBeNull();
   });
 });

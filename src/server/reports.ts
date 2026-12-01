@@ -29,6 +29,43 @@ export type ShopReport = {
   ordersLate: number;
 };
 
+/**
+ * The worker's cash count next to the owner's count, for each shop. Difference = owner − worker,
+ * so a minus number is cash that was short. Only days with both counts are compared.
+ */
+export type CashCheck = {
+  shopId: string;
+  name: string;
+  daysCompared: number;
+  shortPaise: number;
+  overPaise: number;
+  /** Days with a difference, newest first. */
+  days: { day: string; workerPaise: number; ownerPaise: number; differencePaise: number }[];
+};
+
+export function cashCheck(shops: { id: string; name: string }[], closes: { shopId: string; salesDate: Date; workerCashPaise: number | null; ownerCashPaise: number | null }[]): CashCheck[] {
+  return shops
+    .map((shop) => {
+      const compared = closes.flatMap((close) =>
+        close.shopId === shop.id && close.workerCashPaise !== null && close.ownerCashPaise !== null
+          ? [{ day: fromDbDate(close.salesDate), workerPaise: close.workerCashPaise, ownerPaise: close.ownerCashPaise, differencePaise: close.ownerCashPaise - close.workerCashPaise }]
+          : [],
+      );
+      const days = compared
+        .filter((row) => row.differencePaise !== 0)
+        .sort((a, b) => b.day.localeCompare(a.day));
+      return {
+        shopId: shop.id,
+        name: shop.name,
+        daysCompared: compared.length,
+        shortPaise: -days.filter((row) => row.differencePaise < 0).reduce((sum, row) => sum + row.differencePaise, 0),
+        overPaise: days.filter((row) => row.differencePaise > 0).reduce((sum, row) => sum + row.differencePaise, 0),
+        days,
+      };
+    })
+    .filter((row) => row.daysCompared > 0);
+}
+
 export async function buildReport(from: string, to: string) {
   const db = getDb();
   const range = { gte: toDbDate(from), lte: toDbDate(to) };
@@ -136,6 +173,7 @@ export async function buildReport(from: string, to: string) {
     outsideUnknownCostLines,
     totalProfitPaise,
     expenseByCategory: [...expenseByCategory.entries()].filter(([, amount]) => amount !== 0).sort((a, b) => b[1] - a[1]),
+    cashCheck: cashCheck(shops, closes),
     stockValuePaise: Math.round(stockValuePaise),
     itemsWithoutCost,
     daily,

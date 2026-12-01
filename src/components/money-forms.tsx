@@ -7,6 +7,23 @@ import { formatMoney, priceToPaise } from "@/lib/money";
 import { useStampedAction } from "./use-stamped-action";
 
 type Option = { id: string; name: string };
+type AccountOption = Option & { kind: "CASH" | "BANK"; shopId: string | null };
+
+/**
+ * The account a payment comes from. When the chosen shop has its own cash account (for example,
+ * the kirana cash that one person keeps), that account is selected. The person can change it.
+ */
+export function AccountSelect({ accounts, shopId, name = "accountId" }: { accounts: AccountOption[]; shopId: string | null; name?: string }) {
+  const own = shopId ? accounts.find((account) => account.kind === "CASH" && account.shopId === shopId) : undefined;
+  return (
+    // A new key makes a new select, so a change of shop selects that shop's account again.
+    <select key={shopId ?? ""} name={name} defaultValue={own?.id ?? accounts[0]?.id}>
+      {accounts.map((account) => (
+        <option key={account.id} value={account.id}>{account.name}</option>
+      ))}
+    </select>
+  );
+}
 
 export function Result({ state, saved }: { state: FormState; saved?: string }) {
   if (state?.error) return <p className="notice error" role="alert">{state.error}</p>;
@@ -32,7 +49,7 @@ export function ReverseButton({ entryId, label, confirmLabel }: { entryId: strin
 }
 
 /** One shop's line on "Close the day": the worker's cash, the owner's count, the difference, and UPI. */
-export function CloseShopForm({ t, savedLabel, saveLabel, shop, salesDate, workerCashPaise, ownerCashPaise, upiPaise, hasBank }: {
+export function CloseShopForm({ t, savedLabel, saveLabel, shop, salesDate, workerCashPaise, ownerCashPaise, upiPaise, hasBank, cashAccountName }: {
   t: Dict["money"];
   savedLabel: string;
   saveLabel: string;
@@ -42,6 +59,8 @@ export function CloseShopForm({ t, savedLabel, saveLabel, shop, salesDate, worke
   ownerCashPaise: number | null;
   upiPaise: number | null;
   hasBank: boolean;
+  /** Set when the shop's cash goes to its own cash account, not to "Cash in hand". */
+  cashAccountName: string | null;
 }) {
   const [state, action, pending] = useActionState(saveCloseAction, undefined);
   const [cash, setCash] = useState(ownerCashPaise == null ? "" : String(ownerCashPaise / 100));
@@ -61,6 +80,7 @@ export function CloseShopForm({ t, savedLabel, saveLabel, shop, salesDate, worke
         <label className="field">
           <span>{t.ownerCash}</span>
           <input name="ownerCash" inputMode="decimal" value={cash} onChange={(event) => setCash(event.target.value)} />
+          {cashAccountName && <small>{t.cashGoesTo} {cashAccountName}</small>}
           {difference !== null && difference !== 0 && (
             <small className="difference">
               {t.difference}: {difference > 0 ? "+" : ""}
@@ -80,9 +100,10 @@ export function CloseShopForm({ t, savedLabel, saveLabel, shop, salesDate, worke
   );
 }
 
-export function ExpenseForm({ t, today, accounts, shops, categories }: { t: Dict["money"]; today: string; accounts: Option[]; shops: Option[]; categories: string[] }) {
+export function ExpenseForm({ t, today, accounts, shops, categories }: { t: Dict["money"]; today: string; accounts: AccountOption[]; shops: Option[]; categories: string[] }) {
   const [state, action, pending] = useStampedAction(addExpenseAction);
   const [category, setCategory] = useState(categories[0]);
+  const [shopId, setShopId] = useState("");
   return (
     <form action={action} className="stack">
       <Result state={state} />
@@ -107,7 +128,7 @@ export function ExpenseForm({ t, today, accounts, shops, categories }: { t: Dict
       <div className="card form-grid two">
         <label className="field">
           <span>{t.shop}</span>
-          <select name="shopId" defaultValue="">
+          <select name="shopId" value={shopId} onChange={(event) => setShopId(event.target.value)}>
             <option value="">{t.common}</option>
             {shops.map((shop) => (
               <option key={shop.id} value={shop.id}>{shop.name}</option>
@@ -116,11 +137,7 @@ export function ExpenseForm({ t, today, accounts, shops, categories }: { t: Dict
         </label>
         <label className="field">
           <span>{t.account}</span>
-          <select name="accountId" defaultValue={accounts[0]?.id}>
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>{account.name}</option>
-            ))}
-          </select>
+          <AccountSelect accounts={accounts} shopId={shopId || null} />
         </label>
         <label className="field">
           <span>{t.date}</span>
@@ -201,25 +218,24 @@ export function AccountForm({ t, shops, savedLabel }: { t: Dict["money"]; shops:
             <option value="CASH">{t.CASH}</option>
           </select>
         </label>
-        {kind === "BANK" && (
-          <label className="field">
-            <span>{t.linkedShop}</span>
-            <select name="shopId" defaultValue="">
-              <option value="">{t.none}</option>
-              {shops.map((shop) => (
-                <option key={shop.id} value={shop.id}>{shop.name}</option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className="field">
+          <span>{kind === "BANK" ? t.linkedShop : t.linkedCashShop}</span>
+          <select name="shopId" defaultValue="">
+            <option value="">{t.none}</option>
+            {shops.map((shop) => (
+              <option key={shop.id} value={shop.id}>{shop.name}</option>
+            ))}
+          </select>
+        </label>
       </div>
       <button className="btn" disabled={pending}>{pending ? "…" : t.addAccount}</button>
     </form>
   );
 }
 
-export function IncomeForm({ t, today, accounts, shops }: { t: Dict["money"]; today: string; accounts: Option[]; shops: Option[] }) {
+export function IncomeForm({ t, today, accounts, shops }: { t: Dict["money"]; today: string; accounts: AccountOption[]; shops: Option[] }) {
   const [state, action, pending] = useStampedAction(addIncomeAction);
+  const [shopId, setShopId] = useState("");
   return (
     <form action={action} className="stack">
       <Result state={state} />
@@ -232,21 +248,17 @@ export function IncomeForm({ t, today, accounts, shops }: { t: Dict["money"]; to
       </label>
       <div className="card form-grid two">
         <label className="field">
-          <span>{t.account}</span>
-          <select name="accountId" defaultValue={accounts[0]?.id}>
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>{account.name}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
           <span>{t.shop}</span>
-          <select name="shopId" defaultValue="">
+          <select name="shopId" value={shopId} onChange={(event) => setShopId(event.target.value)}>
             <option value="">{t.common}</option>
             {shops.map((shop) => (
               <option key={shop.id} value={shop.id}>{shop.name}</option>
             ))}
           </select>
+        </label>
+        <label className="field">
+          <span>{t.account}</span>
+          <AccountSelect accounts={accounts} shopId={shopId || null} />
         </label>
         <label className="field">
           <span>{t.date}</span>
@@ -278,9 +290,9 @@ export function AccountEditForm({ t, savedLabel, saveLabel, today, account, shop
             <span>{t.accountName}</span>
             <input name="name" defaultValue={account.name} required maxLength={60} readOnly={account.isCash} />
           </label>
-          {account.kind === "BANK" && (
+          {!account.isCash && (
             <label className="field">
-              <span>{t.linkedShop}</span>
+              <span>{account.kind === "BANK" ? t.linkedShop : t.linkedCashShop}</span>
               <select name="shopId" defaultValue={account.shopId ?? ""}>
                 <option value="">{t.none}</option>
                 {shops.map((shop) => (

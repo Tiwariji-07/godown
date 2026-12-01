@@ -16,11 +16,14 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
   const date = isDateString(asked) ? asked : addDays(istToday(), -1);
   const { lang, t } = await getDict();
   const db = getDb();
-  const [shops, closes, banks] = await Promise.all([
+  const [shops, closes, banks, cashAccounts] = await Promise.all([
     db.shop.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     db.dailyClose.findMany({ where: { salesDate: toDbDate(date) } }),
     db.account.findMany({ where: { kind: "BANK", active: true, shopId: { not: null } }, select: { shopId: true } }),
+    // Sorted backwards: the Map keeps the last account of each shop, which is the one shopCashAccount picks.
+    db.account.findMany({ where: { kind: "CASH", active: true, shopId: { not: null } }, orderBy: [{ sortOrder: "desc" }, { name: "desc" }], select: { shopId: true, name: true } }),
   ]);
+  const cashAccountByShop = new Map(cashAccounts.map((account) => [account.shopId, account.name]));
   const closeByShop = new Map(closes.map((close) => [close.shopId, close]));
   const hasBank = new Set(banks.map((bank) => bank.shopId));
   const cashTotal = closes.reduce((sum, close) => sum + (close.ownerCashPaise ?? 0), 0);
@@ -62,6 +65,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
             ownerCashPaise={close?.ownerCashPaise ?? null}
             upiPaise={close?.upiPaise ?? null}
             hasBank={hasBank.has(shop.id)}
+            cashAccountName={cashAccountByShop.get(shop.id) ?? null}
           />
         );
       })}

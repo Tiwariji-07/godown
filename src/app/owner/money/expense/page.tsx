@@ -16,7 +16,7 @@ export default async function ExpensePage() {
         <Link href="/owner/money" className="btn secondary small">← {t.back}</Link>
       </div>
       <h1>{t.money.expense}</h1>
-      <ExpenseForm t={t.money} today={istToday()} accounts={accounts.map(({ id, name }) => ({ id, name }))} shops={shops} categories={[...EXPENSE_CATEGORIES]} />
+      <ExpenseForm t={t.money} today={istToday()} accounts={accounts.map(({ id, name, kind, shopId }) => ({ id, name, kind, shopId }))} shops={shops} categories={[...EXPENSE_CATEGORIES]} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import { AccountSelect } from "./money-forms";
 import { readBillAction, savePurchaseAction, type FormState } from "@/app/actions";
 import type { Dict } from "@/lib/i18n";
 import { formatMoney, priceToPaise } from "@/lib/money";
@@ -26,12 +27,13 @@ export function PurchaseForm({ t, today, initialKind, initialSupplier, items, su
   initialSupplier: string;
   items: Item[];
   suppliers: string[];
-  accounts: { id: string; name: string }[];
+  accounts: { id: string; name: string; kind: "CASH" | "BANK"; shopId: string | null }[];
   shops: { id: string; name: string }[];
   lowStockIds: string[];
   readerOn: boolean;
 }) {
   const [kind, setKind] = useState<Kind>(initialKind);
+  const [billShopId, setBillShopId] = useState(shops[0]?.id ?? "");
   const [lines, setLines] = useState<Line[]>([]);
   const [search, setSearch] = useState("");
   const [paid, setPaid] = useState("");
@@ -206,7 +208,7 @@ export function PurchaseForm({ t, today, initialKind, initialSupplier, items, su
         {kind === "SHOP_BILL" && (
           <label className="field">
             <span>{t.forShop}</span>
-            <select name="shopId" required defaultValue={shops[0]?.id}>
+            <select name="shopId" required value={billShopId} onChange={(event) => setBillShopId(event.target.value)}>
               {shops.map((shop) => (
                 <option key={shop.id} value={shop.id}>{shop.name}</option>
               ))}
@@ -296,11 +298,7 @@ export function PurchaseForm({ t, today, initialKind, initialSupplier, items, su
             </label>
             <label className="field">
               <span>{t.paidFrom}</span>
-              <select name="accountId" defaultValue={accounts[0]?.id}>
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>{account.name}</option>
-                ))}
-              </select>
+              <AccountSelect accounts={accounts} shopId={kind === "SHOP_BILL" ? billShopId || null : null} />
             </label>
           </div>
           <div className="row">
